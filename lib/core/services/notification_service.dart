@@ -300,7 +300,7 @@ class NotificationService {
 
       await _notificationsPlugin.zonedSchedule(
         id: 777,
-        title: 'Dinlenme Süresi Bitti! ⚡',
+        title: 'Dinlenme Süresi Bitti!',
         body: '$exerciseName için dinlenme süreniz tamamlandı. Yeni sete geçebilirsiniz!',
         scheduledDate: scheduledDate,
         notificationDetails: details,

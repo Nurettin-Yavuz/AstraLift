@@ -89,8 +89,8 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
 
         final xFile = XFile(file.path);
         final shareText = widget.isRankShare
-            ? 'AstraLift ile yeni bir rütbeye ulaştım! ⚡ #AstraLift'
-            : 'AstraLift ile yeni bir rekor kırdım! ⚡ #AstraLift';
+            ? 'AstraLift ile yeni bir rütbeye ulastim! #AstraLift'
+            : 'AstraLift ile yeni bir rekor kirdim! #AstraLift';
 
         await SharePlus.instance.share(
           ShareParams(

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 class AppLogger {
   AppLogger._();
 
-  static const String _prefix = '🏋️ AstraLift';
+  static const String _prefix = 'AstraLift';
 
   static void _log(String level, String tag, String message) {
     if (!kDebugMode) return;

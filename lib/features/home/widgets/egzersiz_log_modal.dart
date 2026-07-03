@@ -764,7 +764,7 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
           ),
           const SizedBox(height: 4),
           Text(
-            timer.remainingSeconds > 0 ? 'Hazır olduğunda bir sonraki sete başla' : '✅ Dinlenme tamamlandı!',
+            timer.remainingSeconds > 0 ? 'Hazir oldugunuzda bir sonraki sete baslayin' : 'Dinlenme tamamlandi.',
             style: AppFonts.nunito(
               fontSize: 11,
               color: Colors.white38,
