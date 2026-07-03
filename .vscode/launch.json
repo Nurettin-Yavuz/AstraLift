@@ -1,0 +1,28 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "AstraLift (Debug)",
+      "request": "launch",
+      "type": "dart",
+      "flutterMode": "debug",
+      "stopOnEntry": false,
+      "pauseIsolatesOnStart": false,
+      "pauseIsolatesOnExit": false
+    },
+    {
+      "name": "AstraLift (Profile)",
+      "request": "launch",
+      "type": "dart",
+      "flutterMode": "profile",
+      "stopOnEntry": false
+    },
+    {
+      "name": "AstraLift (Release)",
+      "request": "launch",
+      "type": "dart",
+      "flutterMode": "release",
+      "stopOnEntry": false
+    }
+  ]
+}
