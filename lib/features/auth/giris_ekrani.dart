@@ -318,6 +318,11 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
                         controller: _emailKontrolcu,
                         keyboardType: TextInputType.emailAddress,
                         style: AppFonts.nunito(color: context.textColor),
+                        contextMenuBuilder: (context, editableTextState) {
+                          return AdaptiveTextSelectionToolbar.editableText(
+                            editableTextState: editableTextState,
+                          );
+                        },
                         decoration: _inputDekorasyonu(
                           label: 'E-Posta',
                           ikon: Icons.mail_outline_rounded,
@@ -331,6 +336,11 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
                         controller: _sifreKontrolcu,
                         obscureText: !_sifreGoster,
                         style: AppFonts.nunito(color: context.textColor),
+                        contextMenuBuilder: (context, editableTextState) {
+                          return AdaptiveTextSelectionToolbar.editableText(
+                            editableTextState: editableTextState,
+                          );
+                        },
                         decoration: _inputDekorasyonu(
                           label: 'Şifre',
                           ikon: Icons.lock_outline_rounded,

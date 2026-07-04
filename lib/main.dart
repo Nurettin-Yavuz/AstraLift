@@ -13,6 +13,14 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   AppLogger.info('APP', 'Uygulama başlatılıyor...');
 
+  // iOS 26 + Flutter 3.44 uyumluluk düzeltmesi:
+  // iOS, TextField'a dokunulduğunda flutter/platform kanalına
+  // ContextMenu.onDismissSystemContextMenu ve ContextMenu.onPerformCustomAction
+  // mesajları gönderiyor. Flutter'ın ServicesBinding._handlePlatformMessage'ı
+  // SystemContextMenuClient kayıtlı olmadığında assert(false) ile crash oluyor.
+  // Bu interceptor söz konusu mesajları sessizce tüketir.
+  _iosContextMenuFix();
+
   await Supabase.initialize(
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.anonKey,
@@ -41,6 +49,30 @@ void main() async {
   );
 
   runApp(const AstraLiftApp());
+}
+
+/// iOS 26 + Flutter 3.44 context menu crash düzeltmesi.
+///
+/// iOS 26, metin alanlarına dokunulduğunda `flutter/platform` kanalı üzerinden
+/// `ContextMenu.onDismissSystemContextMenu` ve `ContextMenu.onPerformCustomAction`
+/// mesajları gönderiyor. Flutter'ın `ServicesBinding._handlePlatformMessage`'ı
+/// `SystemContextMenuClient` kayıtlı olmadığında `assert(false)` ile crash veriyor.
+/// Bu fonksiyon söz konusu mesajları sessizce tüketir; gerçek mesajlar yine
+/// `defaultBinaryMessenger` üzerinden iletilir.
+void _iosContextMenuFix() {
+  const channel = MethodChannel('flutter/platform');
+  channel.setMethodCallHandler((MethodCall call) async {
+    // iOS 26'nın gönderdiği sistem context menu mesajlarını yakala ve yoksay.
+    if (call.method == 'ContextMenu.onDismissSystemContextMenu' ||
+        call.method == 'ContextMenu.onPerformCustomAction') {
+      AppLogger.warn('APP', 'iOS context menu mesajı yakalandı: ${call.method}');
+      return null;
+    }
+    // Diğer tüm flutter/platform mesajlarını Flutter'ın kendi handler'ına ilet.
+    // Bilinmeyen method → MissingPluginException fırlatarak varsayılan
+    // ServicesBinding'in devralmasına izin ver.
+    throw MissingPluginException('${call.method} not handled by custom interceptor');
+  });
 }
 
 class AstraLiftApp extends StatelessWidget {

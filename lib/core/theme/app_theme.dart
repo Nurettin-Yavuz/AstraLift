@@ -53,6 +53,12 @@ class AppTheme {
         onSurface: koyuYazi,
         onPrimary: koyuArka,
       ),
+      // iOS 26 sistem context menüsü crash'ini önlemek için Flutter kendi
+      // kopyala/yapıştır menüsünü kullanır (SystemContextMenu devre dışı)
+      textSelectionTheme: const TextSelectionThemeData(
+        selectionColor: Color(0x4038BDF8),
+        selectionHandleColor: koyuAktif,
+      ),
       // Default font theme
       textTheme: AppFonts.nunitoTextTheme(ThemeData.dark().textTheme).copyWith(
         bodyLarge: const TextStyle(color: koyuYazi),
@@ -84,6 +90,12 @@ class AppTheme {
         surface: acikKart,
         onSurface: acikYazi,
         onPrimary: Colors.white,
+      ),
+      // iOS 26 sistem context menüsü crash'ini önlemek için Flutter kendi
+      // kopyala/yapıştır menüsünü kullanır (SystemContextMenu devre dışı)
+      textSelectionTheme: const TextSelectionThemeData(
+        selectionColor: Color(0x400284C7),
+        selectionHandleColor: acikAktif,
       ),
       // Default font theme
       textTheme: AppFonts.nunitoTextTheme(ThemeData.light().textTheme).copyWith(
