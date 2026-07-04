@@ -2,6 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Google Sign-In URL Scheme (REVERSED_CLIENT_ID) -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -12,11 +13,12 @@
 				<string>com.googleusercontent.apps.584698038127-np0msm03hkncskreaa6lha3mp1dilvin</string>
 			</array>
 		</dict>
+		<!-- Supabase deep link: şifre sıfırlama & e-posta doğrulama -->
 		<dict>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.astralift.app</string>
+			<string>com.zherns.astralift.astralift</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>astralift</string>
@@ -87,6 +89,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Galeri & Kamera izin açıklamaları -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>AstraLift profil fotoğrafı seçebilmeniz için galeriye erişim izni gerektirir.</string>
 	<key>NSCameraUsageDescription</key>

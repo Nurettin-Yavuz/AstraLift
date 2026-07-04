@@ -3,20 +3,21 @@ import UIKit
 import UserNotifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-
     // iOS'ta foreground bildirimlere izin ver
     UNUserNotificationCenter.current().delegate = self
-
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  // Supabase deep link URL'lerini (şifre sıfırlama, e-posta doğrulama) işle
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  }
+
+  // Supabase & Google deep link URL'lerini işle
   override func application(
     _ app: UIApplication,
     open url: URL,
@@ -25,7 +26,7 @@ import UserNotifications
     return super.application(app, open: url, options: options)
   }
 
-  // Uygulama ön plandayken (foreground) bildirimlerin gösterilmesini sağla
+  // Uygulama ön plandayken bildirimlerin gösterilmesini sağla
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     willPresent notification: UNNotification,
@@ -38,7 +39,7 @@ import UserNotifications
     }
   }
 
-  // Bildirime tıklandığında çalışır
+  // Bildirime tıklandığında
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     didReceive response: UNNotificationResponse,
