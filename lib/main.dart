@@ -22,10 +22,12 @@ void main() async {
   );
   AppLogger.success('APP', 'Supabase bağlantısı hazır');
 
-  await NotificationService().init();
+  // Bildirim servisi ve tema yöneticisini paralel başlat
+  await Future.wait([
+    NotificationService().init(),
+    ThemeManager.instance.init(),
+  ]);
   AppLogger.success('APP', 'Bildirim servisi hazır');
-
-  await ThemeManager.instance.init();
   AppLogger.success('APP', 'Tema yöneticisi hazır');
 
   // Set status bar and navigation bar styles initially
