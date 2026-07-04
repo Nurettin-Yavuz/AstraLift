@@ -723,7 +723,11 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
                         Row(
                           children: [
                             if (isPremium) ...[
-                              const Text('👑 ', style: TextStyle(fontSize: 14)),
+                              const Icon(
+                                Icons.workspace_premium_rounded,
+                                color: Color(0xFFFFD700),
+                                size: 16,
+                              ),
                               const SizedBox(width: 4),
                             ],
                             Expanded(
@@ -1096,7 +1100,11 @@ class _DetailSheet extends StatelessWidget {
                                   Row(
                                     children: [
                                       if (isPremium) ...[
-                                        const Text('👑 ', style: TextStyle(fontSize: 13)),
+                                        const Icon(
+                                          Icons.workspace_premium_rounded,
+                                          color: Color(0xFFFFD700),
+                                          size: 15,
+                                        ),
                                         const SizedBox(width: 4),
                                       ],
                                       Expanded(

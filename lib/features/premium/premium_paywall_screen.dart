@@ -19,17 +19,19 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
 
   final List<Map<String, dynamic>> _planlar = [
     {
-      'isim': 'AYLIK ÜYELİK',
+      'isim': 'AYLIK',
       'fiyat': '₺79,99',
       'periyot': '/ ay',
-      'aciklama': 'Esnek plan, istediğin zaman iptal et',
+      'aciklama': 'Esnek plan',
+      'tasarruf': '',
       'populer': false,
     },
     {
-      'isim': 'YILLIK ÜYELİK',
+      'isim': 'YILLIK',
       'fiyat': '₺499,99',
       'periyot': '/ yıl',
-      'aciklama': 'Yıllık öde, %47 tasarruf et (₺41.66/ay)',
+      'aciklama': '₺41,66/ay',
+      'tasarruf': '%47 TASARRUF',
       'populer': true,
     }
   ];
@@ -38,7 +40,6 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
     setState(() => _isLoading = true);
     AppLogger.action('Paywall', 'Ödeme simülasyonu başlatıldı: Plan $_seciliPlanIndex');
 
-    // 1 saniye ödeme yapılıyor gibi simüle et
     await Future.delayed(const Duration(milliseconds: 1200));
 
     try {
@@ -47,7 +48,6 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
       
       if (mounted) {
         setState(() => _isLoading = false);
-        // Tebrikler diyaloğu göster
         showDialog(
           context: context,
           barrierDismissible: false,
@@ -59,7 +59,7 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
             ),
             title: Row(
               children: [
-                const Text('👑', style: TextStyle(fontSize: 28)),
+                const Icon(Icons.workspace_premium_rounded, color: Color(0xFFFFD700), size: 28),
                 const SizedBox(width: 12),
                 Text(
                   'ARENAYA HOŞ GELDİN!',
@@ -79,8 +79,8 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
             actions: [
               TextButton(
                 onPressed: () {
-                  Navigator.pop(ctx); // Kapat diyalog
-                  Navigator.pop(context); // Kapat paywall ekranı
+                  Navigator.pop(ctx);
+                  Navigator.pop(context);
                 },
                 child: Text(
                   'HARİKA',
@@ -110,21 +110,21 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212), // Deep black background
+      backgroundColor: const Color(0xFF121212),
       body: Stack(
         children: [
           // 1. Arka plan parlayan sarı/altın daireler
           Positioned(
-            top: -100,
-            right: -100,
+            top: -80,
+            right: -80,
             child: Container(
-              width: 300,
-              height: 300,
+              width: 240,
+              height: 240,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    const Color(0xFFFFD700).withValues(alpha: 0.15),
+                    const Color(0xFFFFD700).withValues(alpha: 0.12),
                     Colors.transparent,
                   ],
                 ),
@@ -132,16 +132,16 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
             ),
           ),
           Positioned(
-            bottom: -50,
-            left: -100,
+            bottom: -80,
+            left: -80,
             child: Container(
-              width: 350,
-              height: 350,
+              width: 280,
+              height: 280,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    const Color(0xFFFFB300).withValues(alpha: 0.12),
+                    const Color(0xFFFFB300).withValues(alpha: 0.10),
                     Colors.transparent,
                   ],
                 ),
@@ -149,10 +149,10 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
             ),
           ),
 
-          // 2. İçerik scroll edilebilir
+          // 2. Tek Ekrana Sığan İçerik (Kaydırmasız)
           SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -173,84 +173,88 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
                           letterSpacing: 3,
                         ),
                       ),
-                      const SizedBox(width: 48), // Dengelemek için
+                      const SizedBox(width: 48),
                     ],
                   ),
-                  const SizedBox(height: 30),
+                  const Spacer(flex: 1),
 
                   // Kapsayıcı İkon
                   Center(
                     child: Container(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFFFFD700).withValues(alpha: 0.1),
+                        color: const Color(0xFFFFD700).withValues(alpha: 0.08),
                         border: Border.all(
-                          color: const Color(0xFFFFD700).withValues(alpha: 0.2),
-                          width: 2,
+                          color: const Color(0xFFFFD700).withValues(alpha: 0.15),
+                          width: 1.5,
                         ),
                       ),
-                      child: const Text(
-                        '👑',
-                        style: TextStyle(fontSize: 48),
+                      child: const Icon(
+                        Icons.workspace_premium_rounded,
+                        color: Color(0xFFFFD700),
+                        size: 40,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   Center(
                     child: Text(
                       'GÜCÜNÜ VE STATÜNÜ KANITLA',
                       style: AppFonts.barlowCondensed(
                         color: Colors.white,
-                        fontSize: 26,
+                        fontSize: 22,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 2,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   Center(
                     child: Text(
                       'Sınırları aşın, Pro özelliklerle arenayı domine edin.',
                       textAlign: TextAlign.center,
                       style: AppFonts.nunito(
                         color: Colors.white54,
-                        fontSize: 14,
+                        fontSize: 13,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 36),
+                  const Spacer(flex: 2),
 
-                  // Pro Avantajlar Kartı (Glassmorphism)
+                  // Pro Avantajlar (Glassmorphism, Daha kompakt dikey sıralı)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(16),
                     child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                       child: Container(
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.03),
+                          color: Colors.white.withValues(alpha: 0.02),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.08),
-                            width: 1.5,
+                            color: Colors.white.withValues(alpha: 0.06),
+                            width: 1,
                           ),
                         ),
                         child: Column(
                           children: [
                             _proOzellikSatiri(
-                              '👑 Altın İsim & Özel Rozet',
+                              Icons.workspace_premium_rounded,
+                              'Özel Pro Rozeti & Altın İsim',
                               'Liderlik tablosunda altın renginde parlayarak fark yaratın.',
                             ),
-                            const Divider(color: Colors.white12, height: 24),
+                            const Divider(color: Colors.white12, height: 16),
                             _proOzellikSatiri(
-                              '📈 Gelişmiş Kilo Analitiği',
+                              Icons.insights_rounded,
+                              'Gelişmiş Kilo Analitiği',
                               'Kilo değişim grafiğinizi açın, vücut analizinizi takip edin.',
                             ),
-                            const Divider(color: Colors.white12, height: 24),
+                            const Divider(color: Colors.white12, height: 16),
                             _proOzellikSatiri(
-                              '🚀 Rekorsuz Limit Yok (PR)',
+                              Icons.trending_up_rounded,
+                              'Rekorsuz Limit Yok (PR)',
                               'Egzersizlerdeki rekor gelişim geçmişinizi detaylı inceleyin.',
                             ),
                           ],
@@ -258,114 +262,113 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 36),
+                  const Spacer(flex: 2),
 
-                  // Plan Seçici
-                  ...List.generate(2, (index) {
-                    final plan = _planlar[index];
-                    final secili = _seciliPlanIndex == index;
-                    return GestureDetector(
-                      onTap: () => setState(() => _seciliPlanIndex = index),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 16),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          color: secili 
-                              ? const Color(0xFFFFD700).withValues(alpha: 0.08)
-                              : const Color(0xFF1E1E1E),
-                          border: Border.all(
-                            color: secili 
-                                ? const Color(0xFFFFD700) 
-                                : Colors.white12,
-                            width: secili ? 2 : 1,
-                          ),
-                          boxShadow: secili ? [
-                            BoxShadow(
-                              color: const Color(0xFFFFD700).withValues(alpha: 0.15),
-                              blurRadius: 12,
-                              spreadRadius: 1,
-                            )
-                          ] : null,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              secili ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                              color: secili ? const Color(0xFFFFD700) : Colors.white54,
+                  // Yan Yana Plan Seçiciler (Dikey alan kazanmak için Row olarak yapıldı)
+                  Row(
+                    children: List.generate(2, (index) {
+                      final plan = _planlar[index];
+                      final secili = _seciliPlanIndex == index;
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _seciliPlanIndex = index),
+                          child: Container(
+                            margin: EdgeInsets.only(
+                              left: index == 1 ? 8 : 0,
+                              right: index == 0 ? 8 : 0,
                             ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(
-                                        plan['isim'],
-                                        style: AppFonts.nunito(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              color: secili 
+                                  ? const Color(0xFFFFD700).withValues(alpha: 0.06)
+                                  : const Color(0xFF1A1A1A),
+                              border: Border.all(
+                                color: secili 
+                                    ? const Color(0xFFFFD700) 
+                                    : Colors.white10,
+                                width: secili ? 1.5 : 1,
+                              ),
+                              boxShadow: secili ? [
+                                BoxShadow(
+                                  color: const Color(0xFFFFD700).withValues(alpha: 0.1),
+                                  blurRadius: 8,
+                                  spreadRadius: 1,
+                                )
+                              ] : null,
+                            ),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Column(
+                                  children: [
+                                    Text(
+                                      plan['isim'],
+                                      style: AppFonts.barlowCondensed(
+                                        color: secili ? const Color(0xFFFFD700) : Colors.white70,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      plan['fiyat'],
+                                      style: AppFonts.barlowCondensed(
+                                        color: Colors.white,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    Text(
+                                      plan['periyot'],
+                                      style: AppFonts.nunito(
+                                        color: Colors.white54,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      plan['aciklama'],
+                                      style: AppFonts.nunito(
+                                        color: secili ? Colors.white70 : Colors.white38,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (plan['populer'])
+                                  Positioned(
+                                    top: -20,
+                                    left: 0,
+                                    right: 0,
+                                    child: Center(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFFD700),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          'POPÜLER',
+                                          style: AppFonts.barlowCondensed(
+                                            color: Colors.black,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 0.5,
+                                          ),
                                         ),
                                       ),
-                                      if (plan['populer']) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFFFD700),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: Text(
-                                            'POPÜLER',
-                                            style: AppFonts.barlowCondensed(
-                                              color: Colors.black,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        )
-                                      ]
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    plan['aciklama'],
-                                    style: AppFonts.nunito(
-                                      color: Colors.white54,
-                                      fontSize: 12,
                                     ),
                                   )
-                                ],
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  plan['fiyat'],
-                                  style: AppFonts.barlowCondensed(
-                                    color: Colors.white,
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Text(
-                                  plan['periyot'],
-                                  style: AppFonts.nunito(
-                                    color: Colors.white54,
-                                    fontSize: 10,
-                                  ),
-                                )
                               ],
-                            )
-                          ],
+                            ),
+                          ),
                         ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 30),
+                      );
+                    }),
+                  ),
+                  const Spacer(flex: 2),
 
                   // Abone Ol Butonu
                   ElevatedButton(
@@ -373,17 +376,17 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFFFD700),
                       foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      elevation: 4,
-                      shadowColor: const Color(0xFFFFD700).withValues(alpha: 0.3),
+                      elevation: 3,
+                      shadowColor: const Color(0xFFFFD700).withValues(alpha: 0.25),
                     ),
                     child: _isLoading
                         ? const SizedBox(
-                            width: 24,
-                            height: 24,
+                            width: 20,
+                            height: 20,
                             child: CircularProgressIndicator(
                               color: Colors.black,
                               strokeWidth: 2,
@@ -392,24 +395,23 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
                         : Text(
                             'PRO ÜYELİĞİ BAŞLAT',
                             style: AppFonts.barlowCondensed(
-                              fontSize: 18,
+                              fontSize: 16,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 1.5,
                             ),
                           ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 12),
 
-                  // Güvenlik & İptal Sözleşmesi Bilgisi
+                  // Yasal Bilgilendirme
                   Text(
-                    'İstediğiniz zaman SharedPreferences / Ayarlar üzerinden üyeliğinizi sıfırlayabilirsiniz. Bu ödeme tamamen simüle edilmiştir, gerçek bir tahsilat yapılmaz.',
+                    'İstediğiniz zaman profil sayfasından üyeliğinizi sıfırlayabilirsiniz. Ödeme tamamen simüle edilmiştir.',
                     textAlign: TextAlign.center,
                     style: AppFonts.nunito(
-                      color: Colors.white30,
-                      fontSize: 10,
+                      color: Colors.white24,
+                      fontSize: 9,
                     ),
                   ),
-                  const SizedBox(height: 20),
                 ],
               ),
             ),
@@ -419,10 +421,12 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
     );
   }
 
-  Widget _proOzellikSatiri(String baslik, String aciklama) {
+  Widget _proOzellikSatiri(IconData icon, String baslik, String aciklama) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Icon(icon, color: const Color(0xFFFFD700), size: 20),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -432,15 +436,15 @@ class _PremiumPaywallScreenState extends State<PremiumPaywallScreen> {
                 style: AppFonts.nunito(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
-                  fontSize: 15,
+                  fontSize: 14,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
                 aciklama,
                 style: AppFonts.nunito(
                   color: Colors.white54,
-                  fontSize: 13,
+                  fontSize: 11,
                 ),
               ),
             ],

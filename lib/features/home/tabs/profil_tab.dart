@@ -137,7 +137,11 @@ class ProfilTab extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('👑', style: TextStyle(fontSize: 16)),
+                        const Icon(
+                          Icons.workspace_premium_rounded,
+                          color: Color(0xFFFFD700),
+                          size: 16,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           'PRO ÜYE',
@@ -179,7 +183,11 @@ class ProfilTab extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text('👑', style: TextStyle(fontSize: 18)),
+                          const Icon(
+                            Icons.workspace_premium_rounded,
+                            color: Colors.black,
+                            size: 18,
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             "PRO'YA YÜKSELT",
