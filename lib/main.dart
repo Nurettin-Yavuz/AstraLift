@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -13,13 +14,28 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   AppLogger.info('APP', 'Uygulama başlatılıyor...');
 
-  // iOS 26 + Flutter 3.44 uyumluluk düzeltmesi:
-  // iOS, TextField'a dokunulduğunda flutter/platform kanalına
-  // ContextMenu.onDismissSystemContextMenu ve ContextMenu.onPerformCustomAction
-  // mesajları gönderiyor. Flutter'ın ServicesBinding._handlePlatformMessage'ı
-  // SystemContextMenuClient kayıtlı olmadığında assert(false) ile crash oluyor.
-  // Bu interceptor söz konusu mesajları sessizce tüketir.
-  _iosContextMenuFix();
+  // ──────────────────────────────────────────────
+  // GLOBAL HATA YAKALAYICIlar — tam hata mesajı ve stack trace basar
+  // ──────────────────────────────────────────────
+
+  // 1) Flutter framework hataları (widget build, layout, assertion vs.)
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('══════════════════════════════════════════');
+    debugPrint('🔴 FLUTTER HATASI: ${details.exceptionAsString()}');
+    debugPrint('📍 KONUM: ${details.context}');
+    debugPrint('📚 STACK TRACE:\n${details.stack}');
+    debugPrint('══════════════════════════════════════════');
+  };
+
+  // 2) Dart async hataları (Future, Stream, platform channel assertion vs.)
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    debugPrint('══════════════════════════════════════════');
+    debugPrint('🔴 DART/PLATFORM HATASI: $error');
+    debugPrint('📚 STACK TRACE:\n$stack');
+    debugPrint('══════════════════════════════════════════');
+    return true; // true → crash'i engelle, devam et
+  };
 
   await Supabase.initialize(
     url: SupabaseConfig.url,
@@ -51,29 +67,6 @@ void main() async {
   runApp(const AstraLiftApp());
 }
 
-/// iOS 26 + Flutter 3.44 context menu crash düzeltmesi.
-///
-/// iOS 26, metin alanlarına dokunulduğunda `flutter/platform` kanalı üzerinden
-/// `ContextMenu.onDismissSystemContextMenu` ve `ContextMenu.onPerformCustomAction`
-/// mesajları gönderiyor. Flutter'ın `ServicesBinding._handlePlatformMessage`'ı
-/// `SystemContextMenuClient` kayıtlı olmadığında `assert(false)` ile crash veriyor.
-/// Bu fonksiyon söz konusu mesajları sessizce tüketir; gerçek mesajlar yine
-/// `defaultBinaryMessenger` üzerinden iletilir.
-void _iosContextMenuFix() {
-  const channel = MethodChannel('flutter/platform');
-  channel.setMethodCallHandler((MethodCall call) async {
-    // iOS 26'nın gönderdiği sistem context menu mesajlarını yakala ve yoksay.
-    if (call.method == 'ContextMenu.onDismissSystemContextMenu' ||
-        call.method == 'ContextMenu.onPerformCustomAction') {
-      AppLogger.warn('APP', 'iOS context menu mesajı yakalandı: ${call.method}');
-      return null;
-    }
-    // Diğer tüm flutter/platform mesajlarını Flutter'ın kendi handler'ına ilet.
-    // Bilinmeyen method → MissingPluginException fırlatarak varsayılan
-    // ServicesBinding'in devralmasına izin ver.
-    throw MissingPluginException('${call.method} not handled by custom interceptor');
-  });
-}
 
 class AstraLiftApp extends StatelessWidget {
   const AstraLiftApp({super.key});
