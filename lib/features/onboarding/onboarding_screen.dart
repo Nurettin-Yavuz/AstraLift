@@ -42,14 +42,14 @@ class _OnboardingEkraniState extends State<OnboardingEkrani>
     _OnboardingSayfasi(
       baslik: 'Zorluklardan Yıldızlara.',
       aciklama:
-          'Hedefimiz, her sporcunun emeğini \'Verified\' (Onaylı) hale getirerek, yerel rekabeti global bir rütbe sistemine taşımak.',
+          'Kaldırdığın her ağırlıkla sınırlarını zorla, rütbeni yükselt ve arenadaki yerini al. Zirveye giden yol disiplinden geçer.',
       renk: const Color(0xFFAB47BC),
       ciziciTipi: _CiziciTipi.yildiz,
     ),
     _OnboardingSayfasi(
-      baslik: 'Gerçek Güç, Gerçek Kanıt.',
+      baslik: 'Gelişimini ve Gücünü İzle.',
       aciklama:
-          'Bastığın her kilo, salon sahibi tarafından onaylanır veya videolu şekilde onaylanır. Sahte rekorlara yer yok, sadece gerçek güç konuşur.',
+          'Kişisel rekorlarını (PR) takip et ve hedeflerine güvenle ulaş. Sahte rekorlara yer yok, sadece senin emeğin ve gerçek gücün konuşur.',
       renk: const Color(0xFF66BB6A),
       ciziciTipi: _CiziciTipi.onay,
     ),

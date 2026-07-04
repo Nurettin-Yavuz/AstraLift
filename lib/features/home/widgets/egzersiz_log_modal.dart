@@ -151,6 +151,24 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
     AppLogger.action('EgzersizLog', 'Kaydediliyor: ${widget.hareketAdi} (${setler.length} set)');
     setState(() => _isLoading = true);
     try {
+      // ── Gerçekçi Ağırlık Kontrolü ──
+      final validationError = await _dbService.validateRealisticWeights(
+        widget.uid,
+        widget.hareketAdi,
+        setler,
+      );
+      if (validationError != null && mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(validationError),
+            backgroundColor: Colors.redAccent,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+        return;
+      }
+
       // Check for PR before saving
       final prKilo = await _dbService.checkForPR(
         widget.uid,

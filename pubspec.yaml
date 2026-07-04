@@ -1,5 +1,5 @@
 name: astralift
-description: "gamified fitness tracking platform where strength meets status. Compete with others, earn ranks from Bronze to Diamond, and verify your gains through gym-owner approval. Per aspera ad astra."
+description: "gamified fitness tracking platform where strength meets status. Compete with others, earn ranks from Bronze to Diamond, log your workouts, and get guidance from your AI Coach. Per aspera ad astra."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

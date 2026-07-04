@@ -8,7 +8,7 @@ import '../../../core/services/database_service.dart';
 import '../../../core/services/rank_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_logger.dart';
-import '../../ai/ai_coach_screen.dart';
+
 
 class AnaSayfaTab extends StatefulWidget {
   final UserProfile? profile;
@@ -270,34 +270,13 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Text(
-                        adSoyad.split(' ').first.toUpperCase(),
-                        style: AppFonts.barlowCondensed(
-                          fontSize: 36,
-                          color: context.textColor,
-                          letterSpacing: 2,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.menu_book_rounded,
-                          color: Color(0xFFAB47BC),
-                          size: 24,
-                        ),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const SporcuRehberiEkrani(),
-                            ),
-                          );
-                        },
-                        tooltip: 'Sporcu Rehberi',
-                      ),
-                    ],
+                  Text(
+                    adSoyad.split(' ').first.toUpperCase(),
+                    style: AppFonts.barlowCondensed(
+                      fontSize: 36,
+                      color: context.textColor,
+                      letterSpacing: 2,
+                    ),
                   ),
                 ],
               ),

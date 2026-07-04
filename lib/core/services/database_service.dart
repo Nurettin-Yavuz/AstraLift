@@ -955,6 +955,37 @@ class DatabaseService {
     }
   }
 
+  Future<String?> validateRealisticWeights(String uid, String hareketAdi, List<WorkoutSet> setler) async {
+    try {
+      final rawProfile = await _supabase
+          .from('profiles')
+          .select('kilo, pr_records')
+          .eq('id', uid)
+          .maybeSingle();
+          
+      if (rawProfile == null) return null;
+      
+      final userKilo = (rawProfile['kilo'] as num?)?.toDouble() ?? 75.0;
+      final prRecords = (rawProfile['pr_records'] as Map<String, dynamic>?) ?? {};
+      final previousPR = (prRecords[hareketAdi] as num?)?.toDouble();
+      
+      for (final s in setler) {
+        final error = InputValidator.validateWeightRealistic(
+          setKilo: s.kilo,
+          userKilo: userKilo,
+          previousPR: previousPR,
+          exerciseName: hareketAdi,
+          tekrar: s.tekrar,
+        );
+        if (error != null) return error;
+      }
+      return null;
+    } catch (e) {
+      AppLogger.warn('DB', 'Gerçekçi ağırlık kontrolü hatası (pas geçiliyor)');
+      return null;
+    }
+  }
+
   // Helpers
   static DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
 
