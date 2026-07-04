@@ -43,8 +43,8 @@ class AuthService {
   AuthService._internal();
 
   final SupabaseClient _supabase = Supabase.instance.client;
-  final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   final DatabaseService _dbService = DatabaseService();
+
 
   String _extractDisplayName(User user) {
     final metadata = user.userMetadata;
@@ -155,12 +155,15 @@ class AuthService {
         );
         return null; // OAuth redirects, response handled at splash
       } else {
-        // Native Google Sign-in flow
-        await _googleSignIn.initialize(
+        // Native Google Sign-in flow (google_sign_in v7)
+        // GoogleSignIn.instance sadece metot içinde kullanılır — class field olarak
+        // atanmaz; iOS'ta platform channel assertion'a yol açar.
+        final googleSignIn = GoogleSignIn.instance;
+        await googleSignIn.initialize(
           clientId: '584698038127-np0msm03hkncskreaa6lha3mp1dilvin.apps.googleusercontent.com',
           serverClientId: '584698038127-ljct49sngo3ip0gd1ktnb12jjsl27pnt.apps.googleusercontent.com',
         );
-        final googleUser = await _googleSignIn.authenticate();
+        final googleUser = await googleSignIn.authenticate();
 
         final String? idToken = googleUser.authentication.idToken;
         if (idToken == null) {
@@ -288,7 +291,7 @@ class AuthService {
       AppLogger.action('AUTH', 'Çıkış yapılıyor...');
       // Google oturumu yalnızca Google ile giriş yapıldıysa kapatılır
       if (!kIsWeb && _isGoogleUser) {
-        await _googleSignIn.signOut().catchError((_) {});
+        await GoogleSignIn.instance.signOut().catchError((_) {});
       }
       await _supabase.auth.signOut();
       AppLogger.success('AUTH', 'Çıkış başarılı');
