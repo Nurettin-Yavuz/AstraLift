@@ -797,7 +797,7 @@ class DatabaseService {
       final response = await _supabase
           .from('profiles')
           .select(
-            'id, display_name, current_rank, last_active_week, weekly_volume, weekly_sets_count',
+            'id, display_name, current_rank, last_active_week, weekly_volume, weekly_sets_count, is_premium',
           )
           .eq('is_profile_completed', true)
           .not('display_name', 'is', null)
@@ -828,6 +828,7 @@ class DatabaseService {
           'currentRank': userData['current_rank'] as String? ?? 'Bronze 1',
           'weeklyVolume': weeklyVolume,
           'totalSets': totalSets,
+          'isPremium': userData['is_premium'] as bool? ?? false,
         });
       }
 
@@ -849,7 +850,7 @@ class DatabaseService {
     try {
       final response = await _supabase
           .from('profiles')
-          .select('id, display_name, current_rank, pr_records')
+          .select('id, display_name, current_rank, pr_records, is_premium')
           .eq('is_profile_completed', true)
           .not('display_name', 'is', null)
           .neq('display_name', '');
@@ -868,6 +869,7 @@ class DatabaseService {
           'displayName': displayName,
           'currentRank': data['current_rank'] as String? ?? 'Bronze 1',
           'maxKilo': maxKilo,
+          'isPremium': data['is_premium'] as bool? ?? false,
         });
       }
 
@@ -886,7 +888,7 @@ class DatabaseService {
       final response = await _supabase
           .from('profiles')
           .select(
-            'id, display_name, current_rank, peak_rank, current_season_volume, photo_url, pr_records',
+            'id, display_name, current_rank, peak_rank, current_season_volume, photo_url, pr_records, is_premium',
           )
           .eq('is_profile_completed', true)
           .not('display_name', 'is', null)
@@ -911,6 +913,7 @@ class DatabaseService {
               (e) => MapEntry(e.key, (e.value as num?)?.toDouble() ?? 0),
             ),
           ),
+          'isPremium': data['is_premium'] as bool? ?? false,
         });
       }
 
@@ -983,6 +986,17 @@ class DatabaseService {
     } catch (e) {
       AppLogger.warn('DB', 'Gerçekçi ağırlık kontrolü hatası (pas geçiliyor)');
       return null;
+    }
+  }
+
+  Future<void> upgradeToPremium(String uid) async {
+    try {
+      await _supabase.from('profiles').update({'is_premium': true}).eq('id', uid);
+      AppLogger.success('DB', 'Kullanıcı Pro sürüme yükseltildi: $uid');
+      notifyChanges();
+    } catch (e, st) {
+      AppLogger.error('DB', 'Premium yükseltme hatası', e, st);
+      rethrow;
     }
   }
 

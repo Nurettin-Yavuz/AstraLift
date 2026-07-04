@@ -12,6 +12,7 @@ import '../../profile/geri_bildirim_ekrani.dart';
 import '../../../core/constants/exercise_library.dart';
 import '../../../core/models/exercise_log.dart';
 import '../widgets/pr_story_generator_screen.dart';
+import '../../premium/premium_paywall_screen.dart';
 
 class ProfilTab extends StatelessWidget {
   final UserProfile? profile;
@@ -124,6 +125,75 @@ class ProfilTab extends StatelessWidget {
                   eposta,
                   style: AppFonts.nunito(fontSize: 13, color: context.textColor38),
                 ),
+                const SizedBox(height: 16),
+                if (profile?.isPremium == true)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFD700).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFFD700), width: 1.5),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('👑', style: TextStyle(fontSize: 16)),
+                        const SizedBox(width: 6),
+                        Text(
+                          'PRO ÜYE',
+                          style: AppFonts.barlowCondensed(
+                            color: const Color(0xFFFFD700),
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (user != null)
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PremiumPaywallScreen(uid: user.uid),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFFFD700), Color(0xFFFFB300)],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFFFFD700).withValues(alpha: 0.3),
+                            blurRadius: 12,
+                            spreadRadius: 1,
+                          )
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('👑', style: TextStyle(fontSize: 18)),
+                          const SizedBox(width: 8),
+                          Text(
+                            "PRO'YA YÜKSELT",
+                            style: AppFonts.barlowCondensed(
+                              color: Colors.black,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 20),
 
                 // Rütbe badge
@@ -403,6 +473,68 @@ class ProfilTab extends StatelessWidget {
                               style: AppFonts.nunito(color: context.textColor30, fontSize: 13),
                             ),
                           ),
+                        );
+                      }
+
+                      final isPremium = profile?.isPremium ?? false;
+                      if (!isPremium) {
+                        return Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Yarı bulanık grafik görüntüsü
+                            Opacity(
+                              opacity: 0.15,
+                              child: IgnorePointer(
+                                child: KiloGrafigi(gecmis: gecmis),
+                              ),
+                            ),
+                            // Üstündeki kilit katmanı
+                            Positioned.fill(
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => PremiumPaywallScreen(uid: user.uid),
+                                      ),
+                                    );
+                                  },
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(
+                                          Icons.lock_rounded,
+                                          color: Color(0xFFFFD700),
+                                          size: 32,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          'PRO ÜYELERE ÖZEL: KİLO ANALİZİ',
+                                          style: AppFonts.barlowCondensed(
+                                            color: const Color(0xFFFFD700),
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 1.5,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Grafiği açmak için dokunun',
+                                          style: AppFonts.nunito(
+                                            color: context.textColor30,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          ],
                         );
                       }
 

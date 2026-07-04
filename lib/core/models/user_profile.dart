@@ -15,6 +15,7 @@ class UserProfile {
   final bool isEmailVerified;
   final List<String> seciliHareketler;
   final String? photoUrl;
+  final bool isPremium;
 
   // ── Sezon & Rütbe Alanları ──
   /// Aktif sezon ID (ör: "2026-S1")
@@ -57,6 +58,7 @@ class UserProfile {
     this.weeklyVolume = 0.0,
     this.weeklySetsCount = 0,
     this.lastActiveWeek = '',
+    this.isPremium = false,
   });
 
   // Convert to Map (uses snake_case for Supabase compatibility)
@@ -87,6 +89,7 @@ class UserProfile {
       'weekly_volume': weeklyVolume,
       'weekly_sets_count': weeklySetsCount,
       'last_active_week': lastActiveWeek,
+      'is_premium': isPremium,
     };
   }
 
@@ -142,6 +145,7 @@ class UserProfile {
       weeklyVolume: (map['weekly_volume'] ?? map['weeklyVolume'] as num?)?.toDouble() ?? 0.0,
       weeklySetsCount: map['weekly_sets_count'] ?? map['weeklySetsCount'] as int? ?? 0,
       lastActiveWeek: map['last_active_week'] ?? map['lastActiveWeek'] as String? ?? '',
+      isPremium: map['is_premium'] ?? map['isPremium'] as bool? ?? false,
     );
   }
 
@@ -170,6 +174,7 @@ class UserProfile {
     double? weeklyVolume,
     int? weeklySetsCount,
     String? lastActiveWeek,
+    bool? isPremium,
   }) {
     return UserProfile(
       uid: uid ?? this.uid,
@@ -195,6 +200,7 @@ class UserProfile {
       weeklyVolume: weeklyVolume ?? this.weeklyVolume,
       weeklySetsCount: weeklySetsCount ?? this.weeklySetsCount,
       lastActiveWeek: lastActiveWeek ?? this.lastActiveWeek,
+      isPremium: isPremium ?? this.isPremium,
     );
   }
 }

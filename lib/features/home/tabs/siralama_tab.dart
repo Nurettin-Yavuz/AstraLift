@@ -116,6 +116,7 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
         'currentRank': u['currentRank'],
         'photoUrl': u['photoUrl'],
         'maxKilo': kilo,
+        'isPremium': u['isPremium'] as bool? ?? false,
       });
     }
     result.sort((a, b) =>
@@ -638,17 +639,26 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
     final rankColor = RankService.getRankColor(peakRank);
     final rankGradient = RankService.getRankGradient(peakRank);
 
+    final isPremium = user['isPremium'] as bool? ?? false;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         color: context.cardColor,
         border: Border.all(
-          color: benimBurada
-              ? rankColor
-              : rankColor.withValues(alpha: 0.15),
-          width: benimBurada ? 1.5 : 1,
+          color: isPremium
+              ? const Color(0xFFFFD700)
+              : (benimBurada ? rankColor : rankColor.withValues(alpha: 0.15)),
+          width: isPremium ? 2.0 : (benimBurada ? 1.5 : 1),
         ),
+        boxShadow: isPremium ? [
+          BoxShadow(
+            color: const Color(0xFFFFD700).withValues(alpha: 0.15),
+            blurRadius: 10,
+            spreadRadius: 1,
+          )
+        ] : null,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -710,14 +720,26 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          benimBurada ? '$displayName (Sen)' : displayName,
-                          style: AppFonts.nunito(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: benimBurada ? rankColor : context.textColor,
-                          ),
-                          overflow: TextOverflow.ellipsis,
+                        Row(
+                          children: [
+                            if (isPremium) ...[
+                              const Text('👑 ', style: TextStyle(fontSize: 14)),
+                              const SizedBox(width: 4),
+                            ],
+                            Expanded(
+                              child: Text(
+                                benimBurada ? '$displayName (Sen)' : displayName,
+                                style: AppFonts.nunito(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: isPremium
+                                      ? const Color(0xFFFFD700)
+                                      : (benimBurada ? rankColor : context.textColor),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Row(
@@ -993,31 +1015,45 @@ class _DetailSheet extends StatelessWidget {
 
                       final medalEmoji = '$sira.';
 
+                      final isPremium = k['isPremium'] as bool? ?? false;
+
                       return Container(
                         margin: const EdgeInsets.only(bottom: 10),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 14),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
-                          color: benimBurada
-                              ? renk.withValues(alpha: 0.08)
-                              : context.scaffoldBackgroundColor,
+                          color: isPremium
+                              ? const Color(0xFFFFD700).withValues(alpha: 0.05)
+                              : (benimBurada
+                                  ? renk.withValues(alpha: 0.08)
+                                  : context.scaffoldBackgroundColor),
                           border: Border.all(
-                            color: benimBurada
-                                ? renk.withValues(alpha: 0.4)
-                                : sira <= 3
-                                    ? context.textColor10
-                                    : context.textColor05,
-                            width: benimBurada ? 1.5 : 1,
+                            color: isPremium
+                                ? const Color(0xFFFFD700)
+                                : (benimBurada
+                                    ? renk.withValues(alpha: 0.4)
+                                    : sira <= 3
+                                        ? context.textColor10
+                                        : context.textColor05),
+                            width: isPremium ? 2.0 : (benimBurada ? 1.5 : 1),
                           ),
-                          boxShadow: benimBurada
+                          boxShadow: isPremium
                               ? [
                                   BoxShadow(
-                                    color: renk.withValues(alpha: 0.12),
-                                    blurRadius: 16,
+                                    color: const Color(0xFFFFD700).withValues(alpha: 0.12),
+                                    blurRadius: 10,
+                                    spreadRadius: 1,
                                   ),
                                 ]
-                              : [],
+                              : (benimBurada
+                                  ? [
+                                      BoxShadow(
+                                        color: renk.withValues(alpha: 0.12),
+                                        blurRadius: 16,
+                                      ),
+                                    ]
+                                  : []),
                         ),
                         child: Row(
                           children: [
@@ -1057,16 +1093,26 @@ class _DetailSheet extends StatelessWidget {
                                 crossAxisAlignment:
                                     CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    benimBurada ? '$ad (Sen)' : ad,
-                                    style: AppFonts.nunito(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: benimBurada
-                                          ? renk
-                                          : context.textColor,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
+                                  Row(
+                                    children: [
+                                      if (isPremium) ...[
+                                        const Text('👑 ', style: TextStyle(fontSize: 13)),
+                                        const SizedBox(width: 4),
+                                      ],
+                                      Expanded(
+                                        child: Text(
+                                          benimBurada ? '$ad (Sen)' : ad,
+                                          style: AppFonts.nunito(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: isPremium
+                                                ? const Color(0xFFFFD700)
+                                                : (benimBurada ? renk : context.textColor),
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   Row(
                                     children: [
