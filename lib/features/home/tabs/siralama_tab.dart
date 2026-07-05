@@ -10,6 +10,7 @@ import '../../../core/utils/app_logger.dart';
 import '../../../core/utils/screen_logger.dart';
 import '../../../core/constants/exercise_library.dart';
 import '../widgets/pr_story_generator_screen.dart';
+import '../../premium/premium_paywall_screen.dart';
 
 // ─────────────────────────────────────────────────────────────
 // All exercises dynamically loaded from ExerciseLibrary
@@ -806,6 +807,16 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
                         const SizedBox(width: 12),
                         GestureDetector(
                           onTap: () {
+                            final isPremium = user['isPremium'] as bool? ?? false;
+                            if (!isPremium) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PremiumPaywallScreen(uid: _currentUid ?? ''),
+                                ),
+                              );
+                              return;
+                            }
                             Navigator.push(
                               context,
                               MaterialPageRoute(
@@ -1154,6 +1165,16 @@ class _DetailSheet extends StatelessWidget {
                                   const SizedBox(width: 8),
                                   GestureDetector(
                                     onTap: () {
+                                      final isPremium = k['isPremium'] as bool? ?? false;
+                                      if (!isPremium) {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => PremiumPaywallScreen(uid: currentUid ?? ''),
+                                          ),
+                                        );
+                                        return;
+                                      }
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(

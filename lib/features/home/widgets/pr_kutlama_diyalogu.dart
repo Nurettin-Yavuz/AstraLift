@@ -3,6 +3,7 @@ import 'package:astralift/core/theme/app_fonts.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/database_service.dart';
 import 'pr_story_generator_screen.dart';
+import '../../premium/premium_paywall_screen.dart';
 
 class PrKutlamaDiyalogu extends StatelessWidget {
   final String hareketAdi;
@@ -31,6 +32,18 @@ class PrKutlamaDiyalogu extends StatelessWidget {
       final profile = await DatabaseService().getUserProfile(user.uid);
       if (context.mounted) {
         Navigator.pop(context); // Close loading spinner
+
+        final isPremium = profile?.isPremium ?? false;
+        if (!isPremium) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PremiumPaywallScreen(uid: user.uid),
+            ),
+          );
+          return;
+        }
+
         Navigator.pop(context); // Close PR Celebration dialog
 
         Navigator.push(
