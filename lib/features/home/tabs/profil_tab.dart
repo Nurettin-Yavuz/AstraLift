@@ -490,11 +490,11 @@ class ProfilTab extends StatelessWidget {
                         return Stack(
                           alignment: Alignment.center,
                           children: [
-                            // Tamamen bulanık grafik görüntüsü (hiç gözükmesin)
+                            // Bulanık grafik görüntüsü (önizleme)
                             ImageFiltered(
-                              imageFilter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
+                              imageFilter: ImageFilter.blur(sigmaX: 5.0, sigmaY: 5.0),
                               child: Opacity(
-                                opacity: 0.02,
+                                opacity: 0.35,
                                 child: IgnorePointer(
                                   child: KiloGrafigi(gecmis: gecmis),
                                 ),
