@@ -759,7 +759,7 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
                                 ),
                               ),
                               child: Text(
-                                'EN YÜKSEK: $peakRank',
+                                isPremium ? 'EN YÜKSEK: $peakRank  PRO' : 'EN YÜKSEK: $peakRank',
                                 style: AppFonts.nunito(
                                   fontSize: 9,
                                   fontWeight: FontWeight.w700,
@@ -1125,7 +1125,7 @@ class _DetailSheet extends StatelessWidget {
                                   Row(
                                     children: [
                                       Text(
-                                        rutbe,
+                                        isPremium ? '$rutbe  PRO' : rutbe,
                                         style: AppFonts.nunito(
                                           fontSize: 10,
                                           color: _rutbeRengi(rutbe),

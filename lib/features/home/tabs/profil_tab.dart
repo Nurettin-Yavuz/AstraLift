@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:ui';
 import 'dart:convert';
 import 'package:astralift/core/theme/app_fonts.dart';
 import '../../../core/services/auth_service.dart';
@@ -489,11 +490,14 @@ class ProfilTab extends StatelessWidget {
                         return Stack(
                           alignment: Alignment.center,
                           children: [
-                            // Yarı bulanık grafik görüntüsü
-                            Opacity(
-                              opacity: 0.15,
-                              child: IgnorePointer(
-                                child: KiloGrafigi(gecmis: gecmis),
+                            // Tamamen bulanık grafik görüntüsü (hiç gözükmesin)
+                            ImageFiltered(
+                              imageFilter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
+                              child: Opacity(
+                                opacity: 0.02,
+                                child: IgnorePointer(
+                                  child: KiloGrafigi(gecmis: gecmis),
+                                ),
                               ),
                             ),
                             // Üstündeki kilit katmanı
@@ -854,6 +858,16 @@ class ProfilTab extends StatelessWidget {
                           ),
                           tooltip: 'PR Paylaş',
                           onPressed: () {
+                            final isPremium = profile?.isPremium ?? false;
+                            if (!isPremium) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PremiumPaywallScreen(uid: uid),
+                                ),
+                              );
+                              return;
+                            }
                             Navigator.push(
                               context,
                               MaterialPageRoute(
