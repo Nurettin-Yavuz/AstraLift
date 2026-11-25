@@ -16,6 +16,8 @@ analyzer:
   exclude:
     - build/**
     - .dart_tool/**
+    - android/**
+    - ios/**
 
 
 linter:

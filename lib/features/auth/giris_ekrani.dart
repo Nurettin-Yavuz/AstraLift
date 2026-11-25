@@ -122,12 +122,19 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
       AppLogger.error('Giris', 'E-posta giriş hatası', e, st);
       if (mounted) {
         String hataMesaji = 'Giriş yapılamadı. Bilgilerinizi kontrol edin.';
-        if (e.toString().contains('user-not-found') ||
-            e.toString().contains('wrong-password') ||
-            e.toString().contains('invalid-credential')) {
+        final errStr = e.toString().toLowerCase();
+        if (errStr.contains('user-not-found') ||
+            errStr.contains('wrong-password') ||
+            errStr.contains('invalid-credential') ||
+            errStr.contains('invalid login credentials') ||
+            errStr.contains('invalid_credentials')) {
           hataMesaji = 'E-posta veya şifre hatalı.';
-        } else if (e.toString().contains('network-request-failed')) {
+        } else if (errStr.contains('network-request-failed')) {
           hataMesaji = 'İnternet bağlantınızı kontrol edin.';
+        } else if (errStr.contains('over_email_send_rate_limit') ||
+            errStr.contains('rate limit exceeded') ||
+            errStr.contains('429')) {
+          hataMesaji = 'Çok fazla deneme yapıldı. Lütfen biraz bekleyin.';
         }
         _hataGoster(hataMesaji);
       }

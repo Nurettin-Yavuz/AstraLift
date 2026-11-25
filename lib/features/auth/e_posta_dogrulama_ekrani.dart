@@ -84,7 +84,16 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
       }
     } catch (e) {
       if (mounted) {
-        _hataGoster('Link gönderilirken bir hata oluştu. Lütfen tekrar deneyin.');
+        final errStr = e.toString().toLowerCase();
+        if (errStr.contains('over_email_send_rate_limit') ||
+            errStr.contains('rate limit exceeded') ||
+            errStr.contains('429')) {
+          _hataGoster(
+            'Çok fazla e-posta gönderildi. Lütfen biraz bekleyip tekrar deneyin.',
+          );
+        } else {
+          _hataGoster('Link gönderilirken bir hata oluştu. Lütfen tekrar deneyin.');
+        }
       }
     } finally {
       if (mounted) setState(() => _yukleniyor = false);

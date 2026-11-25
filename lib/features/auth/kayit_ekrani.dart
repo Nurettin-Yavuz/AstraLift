@@ -39,6 +39,7 @@ class _KayitEkraniState extends State<KayitEkrani> with ScreenLogger {
   }
 
   Future<void> _kaydol() async {
+    if (_yukleniyor) return;
     if (!_formKey.currentState!.validate()) return;
 
     AppLogger.action('Kayit', 'Kayıt denemesi');
@@ -81,13 +82,25 @@ class _KayitEkraniState extends State<KayitEkrani> with ScreenLogger {
       AppLogger.error('Kayit', 'Kayıt hatası', e, st);
       if (mounted) {
         String hataMesaji = 'Kayıt işlemi başarısız oldu. Lütfen tekrar deneyin.';
-        if (e.toString().contains('email-already-in-use')) {
-          hataMesaji = 'Bu e-posta adresiyle zaten bir hesap bulunuyor.';
-        } else if (e.toString().contains('invalid-email')) {
-          hataMesaji = 'Geçersiz bir e-posta adresi girdiniz.';
-        } else if (e.toString().contains('weak-password')) {
+        final errStr = e.toString().toLowerCase();
+        if (errStr.contains('over_email_send_rate_limit') ||
+            errStr.contains('rate limit exceeded') ||
+            errStr.contains('429')) {
           hataMesaji =
-              'Şifreniz çok zayıf. En az 8 karakter, bir harf ve bir rakam girin.';
+              'Çok fazla e-posta gönderildi (Rate limit aşıldı). Lütfen birkaç dakika bekleyin veya daha sonra tekrar deneyin.';
+        } else if (errStr.contains('user_already_exists') ||
+            errStr.contains('already registered') ||
+            errStr.contains('email-already-in-use')) {
+          hataMesaji = 'Bu e-posta adresiyle zaten bir hesap bulunuyor.';
+        } else if (errStr.contains('invalid-email') ||
+            errStr.contains('invalid email') ||
+            errStr.contains('validation_failed')) {
+          hataMesaji = 'Geçersiz bir e-posta adresi girdiniz.';
+        } else if (errStr.contains('weak-password') ||
+            errStr.contains('weak_password') ||
+            errStr.contains('password')) {
+          hataMesaji =
+              'Şifreniz kurallara uymuyor. En az 8 karakter, bir harf ve bir rakam girin.';
         }
         _hataGoster(hataMesaji);
       }
