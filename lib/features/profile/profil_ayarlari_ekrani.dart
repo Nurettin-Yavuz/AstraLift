@@ -14,7 +14,6 @@ import '../../core/theme/theme_manager.dart';
 import '../../core/models/user_profile.dart';
 import '../../core/services/database_service.dart';
 import '../../core/services/notification_service.dart';
-import '../auth/giris_ekrani.dart';
 
 class ProfilAyarlariEkrani extends StatefulWidget {
   final UserProfile? profile;
@@ -264,11 +263,9 @@ class _ProfilAyarlariEkraniState extends State<ProfilAyarlariEkrani> {
     );
     if (!context.mounted) return;
     if (confirm == true) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const GirisEkrani()),
-        (route) => false,
-      );
-      AuthService().signOut();
+      await AuthService().signOut();
+      if (!context.mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
     }
   }
 

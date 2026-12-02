@@ -164,6 +164,25 @@ void main() {
       expect(unknownMapped.message, isNot(contains('stacktrace')));
     });
 
+    test('maps Apple and Google sign-in exceptions to clean AuthFailure', () {
+      final appleError = Exception(
+        'SignInWithAppleAuthorizationException(AuthorizationErrorCode.unknown, com.apple.AuthenticationServices.AuthorizationError error 1000.)',
+      );
+      final googleError = Exception(
+        'GoogleSignInException(code GoogleSignInExceptionCode.interrupted)',
+      );
+
+      final mappedApple = AppFailure.fromException(appleError);
+      expect(mappedApple, isA<AuthFailure>());
+      expect(mappedApple.message, contains('Apple ile giriş'));
+      expect(mappedApple.message, isNot(contains('1000')));
+
+      final mappedGoogle = AppFailure.fromException(googleError);
+      expect(mappedGoogle, isA<AuthFailure>());
+      expect(mappedGoogle.message, contains('Google ile giriş'));
+      expect(mappedGoogle.message, isNot(contains('GoogleSignInException')));
+    });
+
     test('maps PostgrestException variants without leaking schema or SQL details', () {
       const duplicateRow = PostgrestException(
         message: 'duplicate key value violates unique constraint "users_email_key"',

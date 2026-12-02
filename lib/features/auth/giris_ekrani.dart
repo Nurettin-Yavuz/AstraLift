@@ -144,9 +144,7 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
     } catch (e, st) {
       AppLogger.error('Giris', 'Google giriş hatası', e, st);
       if (!mounted) return;
-      if (!e.toString().contains('sign_in_canceled')) {
-        _hataGoster(AppFailure.fromException(e).message);
-      }
+      _hataGoster(AppFailure.fromException(e).message);
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }
@@ -164,9 +162,7 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
     } catch (e, st) {
       AppLogger.error('Giris', 'Apple giriş hatası', e, st);
       if (!mounted) return;
-      if (!e.toString().contains('sign_in_canceled')) {
-        _hataGoster(AppFailure.fromException(e).message);
-      }
+      _hataGoster(AppFailure.fromException(e).message);
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }

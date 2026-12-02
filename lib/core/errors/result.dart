@@ -130,6 +130,21 @@ sealed class AppFailure {
       );
     }
 
+    if (lower.contains('signinwithappleauthorizationexception') ||
+        lower.contains('com.apple.authenticationservices.authorizationerror')) {
+      return AuthFailure(
+        'Apple ile giriş bu cihazda veya simülatörde tamamlanamadı. Lütfen iCloud hesabınızı kontrol edin veya e-posta ile giriş yapın.',
+        cause: error,
+      );
+    }
+
+    if (lower.contains('googlesigninexception')) {
+      return AuthFailure(
+        'Google ile giriş tamamlanamadı. Lütfen tekrar deneyin.',
+        cause: error,
+      );
+    }
+
     if (lower.contains('jwt') ||
         lower.contains('unauthorized') ||
         lower.contains('session') ||

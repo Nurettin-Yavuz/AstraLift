@@ -144,6 +144,8 @@ class AuthService {
     }
   }
 
+  static bool _googleInitialized = false;
+
   // Google Sign-In
   Future<UserCredential?> signInWithGoogle() async {
     try {
@@ -159,15 +161,18 @@ class AuthService {
         // GoogleSignIn.instance sadece metot içinde kullanılır — class field olarak
         // atanmaz; iOS'ta platform channel assertion'a yol açar.
         final googleSignIn = GoogleSignIn.instance;
-        await googleSignIn.initialize(
-          clientId: '584698038127-np0msm03hkncskreaa6lha3mp1dilvin.apps.googleusercontent.com',
-          serverClientId: '584698038127-ljct49sngo3ip0gd1ktnb12jjsl27pnt.apps.googleusercontent.com',
-        );
+        if (!_googleInitialized) {
+          await googleSignIn.initialize(
+            clientId: '584698038127-np0msm03hkncskreaa6lha3mp1dilvin.apps.googleusercontent.com',
+            serverClientId: '584698038127-ljct49sngo3ip0gd1ktnb12jjsl27pnt.apps.googleusercontent.com',
+          );
+          _googleInitialized = true;
+        }
         final googleUser = await googleSignIn.authenticate();
 
         final String? idToken = googleUser.authentication.idToken;
         if (idToken == null) {
-          throw AuthException('Google oturum açma başarısız: kimlik belirteci alınamadı.');
+          throw const AuthException('Google oturum açma başarısız: kimlik belirteci alınamadı.');
         }
 
         final response = await _supabase.auth.signInWithIdToken(
@@ -194,6 +199,13 @@ class AuthService {
         AppLogger.success('AUTH', 'Google ile giriş başarılı');
         return _mapSupabaseResponse(response);
       }
+    } on GoogleSignInException catch (e, st) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        AppLogger.info('AUTH', 'Google giriş kullanıcı tarafından iptal edildi');
+        return null;
+      }
+      AppLogger.error('AUTH', 'Google giriş hatası', e, st);
+      rethrow;
     } catch (e, st) {
       AppLogger.error('AUTH', 'Google giriş hatası', e, st);
       rethrow;
@@ -218,9 +230,14 @@ class AuthService {
           ],
         );
 
+        final identityToken = appleCredential.identityToken;
+        if (identityToken == null || identityToken.isEmpty) {
+          throw const AuthException('Apple kimlik belirteci alınamadı.');
+        }
+
         final response = await _supabase.auth.signInWithIdToken(
           provider: OAuthProvider.apple,
-          idToken: appleCredential.identityToken!,
+          idToken: identityToken,
         );
 
         if (response.user != null) {
@@ -241,6 +258,13 @@ class AuthService {
         AppLogger.success('AUTH', 'Apple ile giriş başarılı');
         return _mapSupabaseResponse(response);
       }
+    } on SignInWithAppleAuthorizationException catch (e, st) {
+      if (e.code == AuthorizationErrorCode.canceled) {
+        AppLogger.info('AUTH', 'Apple giriş kullanıcı tarafından iptal edildi');
+        return null;
+      }
+      AppLogger.error('AUTH', 'Apple giriş hatası', e, st);
+      rethrow;
     } catch (e, st) {
       AppLogger.error('AUTH', 'Apple giriş hatası', e, st);
       rethrow;

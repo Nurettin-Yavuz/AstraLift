@@ -67,7 +67,6 @@ void main() async {
   runApp(const AstraLiftApp());
 }
 
-
 class AstraLiftApp extends StatelessWidget {
   const AstraLiftApp({super.key});
 
