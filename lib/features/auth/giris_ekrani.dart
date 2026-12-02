@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:astralift/core/errors/result.dart';
 import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 import '../../core/services/auth_service.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/security/auth_helpers.dart';
 import '../../core/security/input_validator.dart';
 import '../../core/services/database_service.dart';
@@ -30,6 +33,8 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
   final _formKey = GlobalKey<FormState>();
   final _emailKontrolcu = TextEditingController();
   final _sifreKontrolcu = TextEditingController();
+  final _emailFocusNode = FocusNode();
+  final _sifreFocusNode = FocusNode();
   final _authService = AuthService();
 
   bool _yukleniyor = false;
@@ -39,11 +44,10 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
   @override
   void initState() {
     super.initState();
-    // PASSWORD_RECOVERY deep link bu ekran açıkken gelirse yakala
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
       (data) {
         if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
-          AppLogger.action('Giris', 'PASSWORD_RECOVERY → SifreSifirlama');
+          AppLogger.action('Giris', 'PASSWORD_RECOVERY -> SifreSifirlama');
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(builder: (_) => const SifreSifirlamaEkrani()),
           );
@@ -56,6 +60,8 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
   void dispose() {
     _emailKontrolcu.dispose();
     _sifreKontrolcu.dispose();
+    _emailFocusNode.dispose();
+    _sifreFocusNode.dispose();
     _authSubscription?.cancel();
     super.dispose();
   }
@@ -63,40 +69,37 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
   Future<void> _yonlendir(AuthUser user) async {
     AppLogger.action('Giris', 'Giriş sonrası yönlendirme: ${user.uid}');
     if (requiresEmailVerification(user)) {
-      AppLogger.nav('Giris', '→ E-postaDoğrulama');
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => EPostaDogrulamaEkrani(email: user.email),
-          ),
-        );
-      }
+      AppLogger.nav('Giris', '-> E-postaDoğrulama');
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (context) => EPostaDogrulamaEkrani(email: user.email),
+        ),
+      );
       return;
     }
 
-    // Bildirim izni iste
     await NotificationService().requestPermissions();
+    if (!mounted) return;
 
     final profile = await DatabaseService().getUserProfile(user.uid);
-    if (mounted) {
-      if (profile != null) {
-        if (profile.isProfileCompleted) {
-          AppLogger.nav('Giris', '→ AnaEkran');
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (context) => const AnaEkran()),
-          );
-        } else {
-          AppLogger.nav('Giris', '→ ProfilTamamlama');
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (context) => const ProfilTamamlamaEkrani()),
-          );
-        }
-      } else {
-        AppLogger.nav('Giris', '→ ProfilTamamlama (profil yok)');
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (context) => const ProfilTamamlamaEkrani()),
-        );
-      }
+    if (!mounted) return;
+
+    if (profile != null && profile.isProfileCompleted) {
+      AppLogger.nav('Giris', '-> AnaEkran');
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (context) => const AnaEkran()),
+      );
+    } else {
+      AppLogger.nav(
+        'Giris',
+        profile != null
+            ? '-> ProfilTamamlama'
+            : '-> ProfilTamamlama (profil yok)',
+      );
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (context) => const ProfilTamamlamaEkrani()),
+      );
     }
   }
 
@@ -111,33 +114,19 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
         _emailKontrolcu.text.trim(),
         _sifreKontrolcu.text,
       );
+      if (!mounted) return;
 
-      if (userCred != null && userCred.user != null && mounted) {
+      if (userCred != null && userCred.user != null) {
         if (!userCred.user!.emailVerified) {
           await _authService.sendEmailVerification();
+          if (!mounted) return;
         }
         await _yonlendir(userCred.user!);
       }
     } catch (e, st) {
       AppLogger.error('Giris', 'E-posta giriş hatası', e, st);
-      if (mounted) {
-        String hataMesaji = 'Giriş yapılamadı. Bilgilerinizi kontrol edin.';
-        final errStr = e.toString().toLowerCase();
-        if (errStr.contains('user-not-found') ||
-            errStr.contains('wrong-password') ||
-            errStr.contains('invalid-credential') ||
-            errStr.contains('invalid login credentials') ||
-            errStr.contains('invalid_credentials')) {
-          hataMesaji = 'E-posta veya şifre hatalı.';
-        } else if (errStr.contains('network-request-failed')) {
-          hataMesaji = 'İnternet bağlantınızı kontrol edin.';
-        } else if (errStr.contains('over_email_send_rate_limit') ||
-            errStr.contains('rate limit exceeded') ||
-            errStr.contains('429')) {
-          hataMesaji = 'Çok fazla deneme yapıldı. Lütfen biraz bekleyin.';
-        }
-        _hataGoster(hataMesaji);
-      }
+      if (!mounted) return;
+      _hataGoster(AppFailure.fromException(e).message);
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }
@@ -148,13 +137,15 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
     setState(() => _yukleniyor = true);
     try {
       final userCred = await _authService.signInWithGoogle();
-      if (userCred != null && userCred.user != null && mounted) {
+      if (!mounted) return;
+      if (userCred != null && userCred.user != null) {
         await _yonlendir(userCred.user!);
       }
     } catch (e, st) {
       AppLogger.error('Giris', 'Google giriş hatası', e, st);
-      if (mounted && !e.toString().contains('sign_in_canceled')) {
-        _hataGoster('Google ile giriş yapılırken bir sorun oluştu.');
+      if (!mounted) return;
+      if (!e.toString().contains('sign_in_canceled')) {
+        _hataGoster(AppFailure.fromException(e).message);
       }
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
@@ -166,13 +157,15 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
     setState(() => _yukleniyor = true);
     try {
       final userCred = await _authService.signInWithApple();
-      if (userCred != null && userCred.user != null && mounted) {
+      if (!mounted) return;
+      if (userCred != null && userCred.user != null) {
         await _yonlendir(userCred.user!);
       }
     } catch (e, st) {
       AppLogger.error('Giris', 'Apple giriş hatası', e, st);
-      if (mounted && !e.toString().contains('sign_in_canceled')) {
-        _hataGoster('Apple ile giriş yapılırken bir sorun oluştu.');
+      if (!mounted) return;
+      if (!e.toString().contains('sign_in_canceled')) {
+        _hataGoster(AppFailure.fromException(e).message);
       }
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
@@ -189,22 +182,20 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
     setState(() => _yukleniyor = true);
     try {
       await _authService.sendPasswordResetEmail(email);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Şifre sıfırlama e-postası gönderildi. Kutunuzu kontrol edin.',
-              style: AppFonts.nunito(color: Colors.white),
-            ),
-            backgroundColor: const Color(0xFF66BB6A),
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Şifre sıfırlama e-postası gönderildi. Kutunuzu kontrol edin.',
+            style: AppFonts.nunito(color: Colors.white),
           ),
-        );
-      }
+          backgroundColor: context.successColor,
+        ),
+      );
     } catch (e, st) {
       AppLogger.error('Giris', 'Şifre sıfırlama hatası', e, st);
-      if (mounted) {
-        _hataGoster('E-posta adresi bulunamadı.');
-      }
+      if (!mounted) return;
+      _hataGoster(AppFailure.fromException(e).message);
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }
@@ -215,8 +206,8 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.error_outline, color: Colors.white),
-            const SizedBox(width: 12),
+            const Icon(Icons.error_outline_rounded, color: Colors.white),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(
                 mesaj,
@@ -225,10 +216,10 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
             ),
           ],
         ),
-        backgroundColor: const Color(0xFFEF5350),
+        backgroundColor: context.dangerColor,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.all(16),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdBorder),
+        margin: const EdgeInsets.all(AppSpacing.lg),
       ),
     );
   }
@@ -237,267 +228,244 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.scaffoldBackgroundColor,
-      body: Stack(
-        children: [
-          // Arka plan gradyanları
-          Positioned(
-            top: -100,
-            left: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    context.secondaryColor.withValues(alpha: 0.12),
-                    Colors.transparent,
-                  ],
-                ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.lg,
               ),
-            ),
-          ),
-          Positioned(
-            bottom: -150,
-            right: -100,
-            child: Container(
-              width: 350,
-              height: 350,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    context.primaryColor.withValues(alpha: 0.08),
-                    Colors.transparent,
-                  ],
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - AppSpacing.xxl,
                 ),
-              ),
-            ),
-          ),
-
-          // Ana içerik
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.symmetric(horizontal: 28),
                 child: Form(
                   key: _formKey,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Logo ve Başlık
                       Center(
-                        child: Icon(
-                          Icons.fitness_center_rounded,
-                          color: context.secondaryColor,
-                          size: 56,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Center(
-                        child: Text(
-                          'ASTRA LIFT',
-                          style: AppFonts.barlowCondensed(
-                            fontSize: 40,
-                            letterSpacing: 8,
-                            color: context.textColor,
-                          ),
-                        ),
-                      ),
-                      Center(
-                        child: Text(
-                          'ARENAYA GİRİŞ YAP',
-                          style: AppFonts.nunito(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: context.textColor54,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 40),
-
-                      // E-posta kutusu
-                      TextFormField(
-                        controller: _emailKontrolcu,
-                        keyboardType: TextInputType.emailAddress,
-                        style: AppFonts.nunito(color: context.textColor),
-                        contextMenuBuilder: (context, editableTextState) {
-                          return AdaptiveTextSelectionToolbar.editableText(
-                            editableTextState: editableTextState,
-                          );
-                        },
-                        decoration: _inputDekorasyonu(
-                          label: 'E-Posta',
-                          ikon: Icons.mail_outline_rounded,
-                        ),
-                        validator: InputValidator.validateEmail,
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Şifre kutusu
-                      TextFormField(
-                        controller: _sifreKontrolcu,
-                        obscureText: !_sifreGoster,
-                        style: AppFonts.nunito(color: context.textColor),
-                        contextMenuBuilder: (context, editableTextState) {
-                          return AdaptiveTextSelectionToolbar.editableText(
-                            editableTextState: editableTextState,
-                          );
-                        },
-                        decoration: _inputDekorasyonu(
-                          label: 'Şifre',
-                          ikon: Icons.lock_outline_rounded,
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _sifreGoster
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              color: context.textColor54,
-                            ),
-                            onPressed: () {
-                              setState(() => _sifreGoster = !_sifreGoster);
-                            },
-                          ),
-                        ),
-                        validator: (value) =>
-                            InputValidator.validatePassword(value),
-                      ),
-
-                      // Şifremi Unuttum butonu
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: _yukleniyor ? null : _sifremiUnuttum,
-                          child: Text(
-                            'Şifremi Unuttum',
-                            style: AppFonts.nunito(
-                              color: context.secondaryColor,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Giriş butonu
-                      GestureDetector(
-                        onTap: _yukleniyor ? null : _girisYap,
                         child: Container(
-                          height: 54,
+                          width: 64,
+                          height: 64,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
-                            color: context.primaryColor,
-                            boxShadow: [
-                              BoxShadow(
-                                color: context.primaryColor.withValues(
-                                  alpha: 0.25,
-                                ),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
+                            borderRadius: AppRadius.lgBorder,
+                            color: context.surfaceElevatedColor,
+                            border: Border.all(
+                              color: context.surfaceBorderColor,
+                              width: AppColors.hairlineBorderWidth,
+                            ),
                           ),
-                          child: Center(
-                            child: _yukleniyor
-                                ? SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        context.onPrimaryColor,
-                                      ),
-                                    ),
-                                  )
-                                : Text(
-                                    'GİRİŞ YAP',
-                                    style: AppFonts.nunito(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      color: context.onPrimaryColor,
-                                      letterSpacing: 1,
-                                    ),
-                                  ),
+                          child: Icon(
+                            Icons.fitness_center_rounded,
+                            color: context.secondaryColor,
+                            size: 30,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: AppSpacing.lg),
+                      Text(
+                        'ASTRA LIFT',
+                        textAlign: TextAlign.center,
+                        style: AppFonts.barlowCondensed(
+                          fontSize: 38,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 6,
+                          color: context.textColor,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'ARENAYA GİRİŞ YAP',
+                        textAlign: TextAlign.center,
+                        style: AppFonts.nunito(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: context.mutedTextColor,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
 
-                      // "Veya" ayracı
+                      AppCard(
+                        radius: AppRadius.xl,
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppTextField(
+                              controller: _emailKontrolcu,
+                              focusNode: _emailFocusNode,
+                              label: 'E-Posta',
+                              hint: 'ornek@eposta.com',
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              fillColor: context.surfaceElevatedColor,
+                              prefixIcon: Icon(
+                                Icons.mail_outline_rounded,
+                                color: context.secondaryColor,
+                                size: 20,
+                              ),
+                              onFieldSubmitted: (_) {
+                                FocusScope.of(context)
+                                    .requestFocus(_sifreFocusNode);
+                              },
+                              validator: InputValidator.validateEmail,
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            AppTextField(
+                              controller: _sifreKontrolcu,
+                              focusNode: _sifreFocusNode,
+                              label: 'Şifre',
+                              obscureText: !_sifreGoster,
+                              textInputAction: TextInputAction.done,
+                              fillColor: context.surfaceElevatedColor,
+                              prefixIcon: Icon(
+                                Icons.lock_outline_rounded,
+                                color: context.secondaryColor,
+                                size: 20,
+                              ),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _sifreGoster
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: context.mutedTextColor,
+                                  size: 20,
+                                ),
+                                onPressed: () {
+                                  setState(() => _sifreGoster = !_sifreGoster);
+                                },
+                              ),
+                              onFieldSubmitted: (_) {
+                                if (!_yukleniyor) _girisYap();
+                              },
+                              validator: (value) =>
+                                  InputValidator.validatePassword(value),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: _yukleniyor ? null : _sifremiUnuttum,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: context.secondaryColor,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm,
+                                    vertical: AppSpacing.xs,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Şifremi Unuttum',
+                                  style: AppFonts.nunito(
+                                    color: context.secondaryColor,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            AppButton(
+                              label: 'GİRİŞ YAP',
+                              isLoading: _yukleniyor,
+                              isFullWidth: true,
+                              onPressed: _yukleniyor ? null : _girisYap,
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: AppSpacing.xl),
+
                       Row(
                         children: [
-                          Expanded(child: Divider(color: context.textColor10)),
+                          Expanded(child: Divider(color: context.dividerColor)),
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.lg,
+                            ),
                             child: Text(
-                              'Veya bununla devam et',
+                              'VEYA BUNUNLA DEVAM ET',
                               style: AppFonts.nunito(
-                                color: context.textColor30,
-                                fontSize: 12,
+                                color: context.mutedTextColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.2,
                               ),
                             ),
                           ),
-                          Expanded(child: Divider(color: context.textColor10)),
+                          Expanded(child: Divider(color: context.dividerColor)),
                         ],
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: AppSpacing.lg),
 
-                      // Sosyal Giriş Butonları (Google & Apple)
                       Row(
                         children: [
-                          // Google
                           Expanded(
-                            child: _sosyalGirisButonu(
-                              logo: 'assets/images/google_logo.png',
-                              etiket: 'Google',
-                              onTap: _yukleniyor ? null : _googleIleGiris,
-                              iconFallback: Icons.g_mobiledata_rounded,
+                            child: AppButton(
+                              label: 'Google',
+                              variant: AppButtonVariant.secondary,
+                              icon: Icons.g_mobiledata_rounded,
+                              isFullWidth: true,
+                              onPressed: _yukleniyor ? null : _googleIleGiris,
                             ),
                           ),
-                          if (Theme.of(context).platform == TargetPlatform.iOS) ...[
-                            const SizedBox(width: 16),
-                            // Apple
+                          if (Theme.of(context).platform ==
+                              TargetPlatform.iOS) ...[
+                            const SizedBox(width: AppSpacing.md),
                             Expanded(
-                              child: _sosyalGirisButonu(
-                                logo: 'assets/images/apple_logo.png',
-                                etiket: 'Apple',
-                                onTap: _yukleniyor ? null : _appleIleGiris,
-                                iconFallback: Icons.apple_rounded,
+                              child: AppButton(
+                                label: 'Apple',
+                                variant: AppButtonVariant.secondary,
+                                icon: Icons.apple_rounded,
+                                isFullWidth: true,
+                                onPressed: _yukleniyor ? null : _appleIleGiris,
                               ),
                             ),
                           ],
                         ],
                       ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: AppSpacing.xl),
 
-                      // Üye Değil misiniz?
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.xs,
                         children: [
                           Text(
-                            'Arenaya yeni misin? ',
-                            style: AppFonts.nunito(color: context.textColor54),
+                            'Arenaya yeni misin?',
+                            style: AppFonts.nunito(
+                              color: context.mutedTextColor,
+                              fontSize: 14,
+                            ),
                           ),
-                          GestureDetector(
-                            onTap: _yukleniyor
+                          TextButton(
+                            onPressed: _yukleniyor
                                 ? null
                                 : () {
                                     Navigator.of(context).push(
                                       MaterialPageRoute(
-                                        builder: (context) => const KayitEkrani(),
+                                        builder: (context) =>
+                                            const KayitEkrani(),
                                       ),
                                     );
                                   },
+                            style: TextButton.styleFrom(
+                              foregroundColor: context.secondaryColor,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.xs,
+                              ),
+                            ),
                             child: Text(
                               'Hesap Oluştur',
                               style: AppFonts.nunito(
                                 color: context.secondaryColor,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
                               ),
                             ),
                           ),
@@ -507,74 +475,8 @@ class _GirisEkraniState extends State<GirisEkrani> with ScreenLogger {
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  InputDecoration _inputDekorasyonu({
-    required String label,
-    required IconData ikon,
-    Widget? suffixIcon,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: AppFonts.nunito(color: context.textColor38, fontSize: 14),
-      prefixIcon: Icon(ikon, color: context.secondaryColor, size: 20),
-      suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: context.cardColor,
-      contentPadding: const EdgeInsets.symmetric(vertical: 18),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: context.textColor10),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: context.secondaryColor, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFEF5350)),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFEF5350), width: 1.5),
-      ),
-    );
-  }
-
-  Widget _sosyalGirisButonu({
-    required String logo,
-    required String etiket,
-    required VoidCallback? onTap,
-    required IconData iconFallback,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          color: context.cardColor,
-          border: Border.all(color: context.textColor10),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(iconFallback, color: context.textColor, size: 26),
-            const SizedBox(width: 10),
-            Text(
-              etiket,
-              style: AppFonts.nunito(
-                color: context.textColor,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

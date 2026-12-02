@@ -27,13 +27,13 @@ class AppLogger {
 
   /// Uyarı (kritik olmayan sorunlar)
   static void warn(String tag, String message, [Object? error]) {
-    final detail = error != null ? ' → $error' : '';
+    final detail = error != null ? ' -> $error' : '';
     _log('WARN', tag, '$message$detail');
   }
 
   /// Hata
   static void error(String tag, String message, [Object? error, StackTrace? stack]) {
-    final detail = error != null ? ' → $error' : '';
+    final detail = error != null ? ' -> $error' : '';
     _log('ERROR', tag, '$message$detail');
     if (stack != null && kDebugMode) {
       debugPrint(stack.toString());

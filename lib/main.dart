@@ -21,20 +21,20 @@ void main() async {
   // 1) Flutter framework hataları (widget build, layout, assertion vs.)
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
-    debugPrint('══════════════════════════════════════════');
-    debugPrint('🔴 FLUTTER HATASI: ${details.exceptionAsString()}');
-    debugPrint('📍 KONUM: ${details.context}');
-    debugPrint('📚 STACK TRACE:\n${details.stack}');
-    debugPrint('══════════════════════════════════════════');
+    debugPrint('==========================================');
+    debugPrint('[ERROR] FLUTTER HATASI: ${details.exceptionAsString()}');
+    debugPrint('[KONUM] ${details.context}');
+    debugPrint('[STACK TRACE]\n${details.stack}');
+    debugPrint('==========================================');
   };
 
   // 2) Dart async hataları (Future, Stream, platform channel assertion vs.)
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-    debugPrint('══════════════════════════════════════════');
-    debugPrint('🔴 DART/PLATFORM HATASI: $error');
-    debugPrint('📚 STACK TRACE:\n$stack');
-    debugPrint('══════════════════════════════════════════');
-    return true; // true → crash'i engelle, devam et
+    debugPrint('==========================================');
+    debugPrint('[ERROR] DART/PLATFORM HATASI: $error');
+    debugPrint('[STACK TRACE]\n$stack');
+    debugPrint('==========================================');
+    return true; // true -> crash'i engelle, devam et
   };
 
   await Supabase.initialize(

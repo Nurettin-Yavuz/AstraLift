@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:astralift/core/errors/result.dart';
 import 'package:astralift/core/theme/app_fonts.dart';
-import '../../core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/database_service.dart';
 import 'profil_tamamlama_ekrani.dart';
@@ -25,7 +28,6 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
   int _kalanSure = 60;
   Timer? _timer;
 
-  // Icon animation
   late AnimationController _animKontrolcu;
   late Animation<double> _ikonOlcek;
 
@@ -39,8 +41,11 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
 
-    _ikonOlcek = Tween<double>(begin: 0.95, end: 1.05).animate(
-      CurvedAnimation(parent: _animKontrolcu, curve: Curves.easeInOut),
+    _ikonOlcek = Tween<double>(begin: 0.96, end: 1.04).animate(
+      CurvedAnimation(
+        parent: _animKontrolcu,
+        curve: AppDurations.standardCurve,
+      ),
     );
   }
 
@@ -48,10 +53,14 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
     setState(() => _kalanSure = 60);
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       if (_kalanSure > 0) {
         setState(() => _kalanSure--);
       } else {
-        _timer?.cancel();
+        timer.cancel();
       }
     });
   }
@@ -69,32 +78,21 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
     setState(() => _yukleniyor = true);
     try {
       await _authService.sendEmailVerification();
+      if (!mounted) return;
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Doğrulama linki e-postanıza yeniden gönderildi.',
-              style: AppFonts.nunito(color: Colors.white),
-            ),
-            backgroundColor: const Color(0xFF66BB6A),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Doğrulama linki e-postanıza yeniden gönderildi.',
+            style: AppFonts.nunito(color: Colors.white),
           ),
-        );
-        _zamanlayiciBaslat();
-      }
+          backgroundColor: context.successColor,
+        ),
+      );
+      _zamanlayiciBaslat();
     } catch (e) {
-      if (mounted) {
-        final errStr = e.toString().toLowerCase();
-        if (errStr.contains('over_email_send_rate_limit') ||
-            errStr.contains('rate limit exceeded') ||
-            errStr.contains('429')) {
-          _hataGoster(
-            'Çok fazla e-posta gönderildi. Lütfen biraz bekleyip tekrar deneyin.',
-          );
-        } else {
-          _hataGoster('Link gönderilirken bir hata oluştu. Lütfen tekrar deneyin.');
-        }
-      }
+      if (!mounted) return;
+      _hataGoster(AppFailure.fromException(e).message);
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }
@@ -106,39 +104,40 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
     try {
       final currentUser = _authService.currentUser;
       if (currentUser != null) {
-        // En güncel durumu Supabase Auth sunucusundan alıyoruz
         await currentUser.reload();
-        
+        if (!mounted) return;
+
         final updatedUser = _authService.currentUser;
         if (updatedUser != null && updatedUser.emailVerified) {
-          // Supabase veritabanı durumunu güncelliyoruz
           await _databaseService.verifyUserEmail(updatedUser.uid);
-          
-          final profile = await _databaseService.getUserProfile(updatedUser.uid);
+          if (!mounted) return;
 
-          if (mounted) {
-            if (profile != null && profile.isProfileCompleted) {
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (context) => const AnaEkran()),
-                (route) => false,
-              );
-            } else {
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (context) => const ProfilTamamlamaEkrani()),
-                (route) => false,
-              );
-            }
+          final profile = await _databaseService.getUserProfile(updatedUser.uid);
+          if (!mounted) return;
+
+          if (profile != null && profile.isProfileCompleted) {
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(builder: (context) => const AnaEkran()),
+              (route) => false,
+            );
+          } else {
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(
+                builder: (context) => const ProfilTamamlamaEkrani(),
+              ),
+              (route) => false,
+            );
           }
         } else {
-          if (mounted) {
-            _hataGoster('E-posta adresiniz henüz doğrulanmamış. Lütfen gelen kutunuzdaki onay linkine tıklayın.');
-          }
+          if (!mounted) return;
+          _hataGoster(
+            'E-posta adresiniz henüz doğrulanmamış. Lütfen gelen kutunuzdaki onay linkine tıklayın.',
+          );
         }
       }
     } catch (e) {
-      if (mounted) {
-        _hataGoster('Doğrulama kontrolü sırasında bir hata oluştu. Lütfen tekrar deneyin.');
-      }
+      if (!mounted) return;
+      _hataGoster(AppFailure.fromException(e).message);
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }
@@ -149,7 +148,7 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: context.cardColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.xlBorder),
         title: Text(
           'Doğrulamayı İptal Et',
           style: AppFonts.barlowCondensed(
@@ -160,7 +159,7 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
         ),
         content: Text(
           'Doğrulama adımından çıkmak istiyor musunuz? Hesabınıza giriş yapabilmek için e-postanızı doğrulamanız gerekmektedir.',
-          style: AppFonts.nunito(fontSize: 14, color: context.textColor60),
+          style: AppFonts.nunito(fontSize: 14, color: context.mutedTextColor),
         ),
         actions: [
           TextButton(
@@ -168,8 +167,8 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
             child: Text(
               'Geri Dön',
               style: AppFonts.nunito(
-                color: context.textColor38,
-                fontWeight: FontWeight.bold,
+                color: context.mutedTextColor,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -178,8 +177,8 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
             child: Text(
               'İptal Et ve Çık',
               style: AppFonts.nunito(
-                color: Colors.redAccent,
-                fontWeight: FontWeight.bold,
+                color: context.dangerColor,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -187,14 +186,14 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
       ),
     );
 
-    if (confirm == true && mounted) {
+    if (!mounted) return;
+    if (confirm == true) {
       await _authService.signOut();
-      if (mounted) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (context) => const GirisEkrani()),
-          (route) => false,
-        );
-      }
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => const GirisEkrani()),
+        (route) => false,
+      );
     }
   }
 
@@ -203,8 +202,8 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.error_outline, color: Colors.white),
-            const SizedBox(width: 12),
+            const Icon(Icons.error_outline_rounded, color: Colors.white),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(
                 mesaj,
@@ -213,10 +212,10 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
             ),
           ],
         ),
-        backgroundColor: const Color(0xFFEF5350),
+        backgroundColor: context.dangerColor,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.all(16),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdBorder),
+        margin: const EdgeInsets.all(AppSpacing.lg),
       ),
     );
   }
@@ -226,166 +225,151 @@ class _EPostaDogrulamaEkraniState extends State<EPostaDogrulamaEkrani>
     return Scaffold(
       backgroundColor: context.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: context.textColor),
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: context.textColor,
+          ),
           onPressed: _iptalVeGeriDon,
         ),
       ),
-      body: Stack(
-        children: [
-          // Arka plan gradyanı
-          Positioned(
-            top: -50,
-            right: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    context.primaryColor.withValues(alpha: 0.08),
-                    Colors.transparent,
-                  ],
-                ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.lg,
               ),
-            ),
-          ),
-
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - AppSpacing.xxl,
+                ),
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Nabız animasyonlu mail ikonu
-                    ScaleTransition(
-                      scale: _ikonOlcek,
-                      child: Container(
-                        width: 110,
-                        height: 110,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: context.primaryColor.withValues(alpha: 0.1),
-                          border: Border.all(
-                            color: context.primaryColor.withValues(alpha: 0.3),
-                            width: 2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: context.primaryColor.withValues(alpha: 0.15),
-                              blurRadius: 30,
-                              spreadRadius: 5,
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.mark_email_read_outlined,
-                          color: context.primaryColor,
-                          size: 50,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 32),
                     Center(
-                      child: Text(
-                        'E-POSTA DOĞRULAMA',
-                        style: AppFonts.barlowCondensed(
-                          fontSize: 36,
-                          letterSpacing: 4,
-                          color: context.textColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      '"${widget.email}"\nadresine bir doğrulama linki gönderdik.\n\nE-postanızdaki onay linkine tıkladıktan sonra aşağıdaki butona basarak doğrulama durumunu kontrol edin.',
-                      textAlign: TextAlign.center,
-                      style: AppFonts.nunito(
-                        fontSize: 14,
-                        color: context.textColor70,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 40),
-
-                    // Doğrulamayı Kontrol Et Butonu
-                    GestureDetector(
-                      onTap: _yukleniyor ? null : _dogrulamayiKontrolEt,
-                      child: Container(
-                        height: 56,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          color: context.primaryColor,
-                          boxShadow: [
-                            BoxShadow(
-                              color: context.primaryColor.withValues(
-                                alpha: 0.25,
+                      child: RepaintBoundary(
+                        child: ScaleTransition(
+                          scale: _ikonOlcek,
+                          child: Container(
+                            width: 96,
+                            height: 96,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: context.primaryColor.withValues(alpha: 0.1),
+                              border: Border.all(
+                                color:
+                                    context.primaryColor.withValues(alpha: 0.3),
+                                width: AppColors.hairlineBorderWidth,
                               ),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
                             ),
-                          ],
+                            child: Icon(
+                              Icons.mark_email_read_outlined,
+                              color: context.primaryColor,
+                              size: 44,
+                            ),
+                          ),
                         ),
-                        child: Center(
-                          child: _yukleniyor
-                              ? SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      context.onPrimaryColor,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    Text(
+                      'E-POSTA DOĞRULAMA',
+                      textAlign: TextAlign.center,
+                      style: AppFonts.barlowCondensed(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 2.5,
+                        color: context.textColor,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    AppCard(
+                      radius: AppRadius.xl,
+                      padding: const EdgeInsets.all(AppSpacing.xl),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            widget.email,
+                            textAlign: TextAlign.center,
+                            style: AppFonts.nunito(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: context.textColor,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            'adresine bir doğrulama linki gönderdik. E-postanızdaki onay linkine tıkladıktan sonra aşağıdaki butona basarak doğrulama durumunu kontrol edin.',
+                            textAlign: TextAlign.center,
+                            style: AppFonts.nunito(
+                              fontSize: 14,
+                              color: context.mutedTextColor,
+                              height: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          AppButton(
+                            label: 'DOĞRULAMAYI KONTROL ET',
+                            isLoading: _yukleniyor,
+                            isFullWidth: true,
+                            onPressed:
+                                _yukleniyor ? null : _dogrulamayiKontrolEt,
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          Divider(color: context.dividerColor, height: 1),
+                          const SizedBox(height: AppSpacing.md),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: AppSpacing.xs,
+                            children: [
+                              Text(
+                                _kalanSure > 0
+                                    ? 'Tekrar göndermek için: $_kalanSure sn'
+                                    : 'Link size ulaşmadı mı?',
+                                style: AppFonts.nunito(
+                                  color: context.mutedTextColor,
+                                  fontSize: 13,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              if (_kalanSure == 0)
+                                TextButton(
+                                  onPressed:
+                                      _yukleniyor ? null : _linkiYenidenGonder,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: context.primaryColor,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.xs,
                                     ),
                                   ),
-                                )
-                              : Text(
-                                  'DOĞRULAMAYI KONTROL ET',
-                                  style: AppFonts.nunito(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: context.onPrimaryColor,
-                                    letterSpacing: 1.2,
+                                  child: Text(
+                                    'Yeniden Gönder',
+                                    style: AppFonts.nunito(
+                                      color: context.primaryColor,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-
-                    // Kodu Yeniden Gönder
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _kalanSure > 0
-                              ? 'Tekrar göndermek için: $_kalanSure sn'
-                              : 'Link size ulaşmadı mı? ',
-                          style: AppFonts.nunito(color: context.textColor54, fontSize: 13),
-                        ),
-                        if (_kalanSure == 0)
-                          GestureDetector(
-                            onTap: _yukleniyor ? null : _linkiYenidenGonder,
-                            child: Text(
-                              'Yeniden Gönder',
-                              style: AppFonts.nunito(
-                                color: context.primaryColor,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
+                            ],
                           ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }

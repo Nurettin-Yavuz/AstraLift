@@ -7,39 +7,56 @@ import 'auth_helpers.dart';
 
 /// Korunan ekranları sarmalar; oturum yoksa girişe, e-posta doğrulanmamışsa
 /// doğrulama ekranına yönlendirir.
-class AuthGuard extends StatelessWidget {
+class AuthGuard extends StatefulWidget {
   final Widget child;
 
   const AuthGuard({super.key, required this.child});
 
   @override
+  State<AuthGuard> createState() => _AuthGuardState();
+}
+
+class _AuthGuardState extends State<AuthGuard> {
+  late final Stream<AuthUser?> _authStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _authStream = AuthService().authStateChanges;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return StreamBuilder<AuthUser?>(
-      stream: AuthService().authStateChanges,
+      stream: _authStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            backgroundColor: Color(0xFF0D0D1A),
+          return Scaffold(
+            backgroundColor: theme.scaffoldBackgroundColor,
             body: Center(
-              child: CircularProgressIndicator(color: Color(0xFF42A5F5)),
+              child: CircularProgressIndicator(
+                color: theme.colorScheme.primary,
+              ),
             ),
           );
         }
 
         final user = snapshot.data;
         if (user == null) {
-          AppLogger.nav('AuthGuard', 'Oturum yok → GirisEkrani');
+          AppLogger.nav('AuthGuard', 'Oturum yok -> GirisEkrani');
           return const GirisEkrani();
         }
 
         if (requiresEmailVerification(user)) {
-          AppLogger.nav('AuthGuard', 'E-posta doğrulanmadı → EPostaDogrulama');
+          AppLogger.nav('AuthGuard', 'E-posta doğrulanmadı -> EPostaDogrulama');
           return EPostaDogrulamaEkrani(
             email: user.email,
           );
         }
 
-        return child;
+        return widget.child;
       },
     );
   }

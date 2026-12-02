@@ -1,14 +1,18 @@
-import 'package:flutter/material.dart';
 import 'dart:convert';
-import 'package:astralift/core/theme/app_fonts.dart';
-import '../../../core/services/auth_service.dart';
-import '../../../core/models/user_profile.dart';
-import '../../../core/models/exercise_log.dart';
-import '../../../core/services/database_service.dart';
-import '../../../core/services/rank_service.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/app_logger.dart';
 
+import 'package:astralift/core/errors/result.dart';
+import 'package:astralift/core/models/exercise_log.dart';
+import 'package:astralift/core/models/user_profile.dart';
+import 'package:astralift/core/services/auth_service.dart';
+import 'package:astralift/core/services/database_service.dart';
+import 'package:astralift/core/services/rank_service.dart';
+import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/utils/app_logger.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class AnaSayfaTab extends StatefulWidget {
   final UserProfile? profile;
@@ -21,21 +25,75 @@ class AnaSayfaTab extends StatefulWidget {
 class _AnaSayfaTabState extends State<AnaSayfaTab> {
   late DateTime _secilenGun;
   final ScrollController _haftaSeritiController = ScrollController();
+  final DatabaseService _dbService = DatabaseService();
+
+  String? _activeUid;
+  Future<int>? _streakFuture;
+  Stream<List<ExerciseLog>>? _dailyLogsStream;
 
   static const List<String> _gunAdlari = [
-    'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe',
-    'Cuma', 'Cumartesi', 'Pazar'
+    'Pazartesi',
+    'Salı',
+    'Çarşamba',
+    'Perşembe',
+    'Cuma',
+    'Cumartesi',
+    'Pazar',
   ];
   static const List<String> _kisaGunAdlari = [
-    'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'
+    'Pt',
+    'Sa',
+    'Ça',
+    'Pe',
+    'Cu',
+    'Ct',
+    'Pz',
   ];
+
+  String? get _resolvedUid =>
+      widget.profile?.uid ?? AuthService().currentUser?.uid;
 
   @override
   void initState() {
     super.initState();
     _secilenGun = _bugunBaslangici();
-    // Bugünün butonuna scroll et
+    _syncStreams(force: true);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bugunaScrollEt());
+  }
+
+  @override
+  void didUpdateWidget(covariant AnaSayfaTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final newUid = _resolvedUid;
+    if (newUid != _activeUid) {
+      _syncStreams(force: true);
+    }
+  }
+
+  void _syncStreams({bool force = false}) {
+    final uid = _resolvedUid;
+    if (!force && uid == _activeUid) return;
+    _activeUid = uid;
+    if (uid != null && uid.isNotEmpty) {
+      _streakFuture = _dbService.getStreakCount(uid);
+      _dailyLogsStream = _dbService.streamDailyExerciseLogs(uid, _secilenGun);
+    } else {
+      _streakFuture = null;
+      _dailyLogsStream = null;
+    }
+  }
+
+  void _gunSec(DateTime gun) {
+    if (_seciliMi(gun)) return;
+    HapticFeedback.selectionClick();
+    final uid = _activeUid ?? _resolvedUid;
+    setState(() {
+      _secilenGun = gun;
+      if (uid != null && uid.isNotEmpty) {
+        _activeUid = uid;
+        _dailyLogsStream = _dbService.streamDailyExerciseLogs(uid, _secilenGun);
+      }
+    });
   }
 
   @override
@@ -69,32 +127,30 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
   }
 
   void _bugunaScrollEt() {
-    // 14 = bugünün indeksi; her item ~70 genişliğinde
-    const itemGenislik = 70.0;
-    final hedef = 14 * itemGenislik - (MediaQuery.of(context).size.width / 2) + 35;
+    if (!mounted || !_haftaSeritiController.hasClients) return;
+    const itemGenislik = 66.0;
+    final hedef =
+        14 * itemGenislik - (MediaQuery.of(context).size.width / 2) + 33;
     _haftaSeritiController.animateTo(
-      hedef.clamp(0.0, double.infinity),
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOut,
+      hedef.clamp(0.0, _haftaSeritiController.position.maxScrollExtent),
+      duration: AppDurations.slow,
+      curve: AppDurations.enterCurve,
     );
   }
 
-  String get _secilenGunAdi {
-    return _gunAdlari[_secilenGun.weekday - 1];
-  }
+  String get _secilenGunAdi => _gunAdlari[_secilenGun.weekday - 1];
 
   List<String> get _secilenGunKaslari {
-    if (widget.profile == null) return [];
-    return widget.profile!.antrenmanProgrami[_secilenGunAdi] ?? [];
+    final profile = widget.profile;
+    if (profile == null) return [];
+    return profile.antrenmanProgrami[_secilenGunAdi] ?? [];
   }
-
-
 
   String get _selamMesaji {
     final saat = DateTime.now().hour;
-    if (saat < 12) return 'GÜNAYDIN,';
-    if (saat < 18) return 'İYİ GÜNLER,';
-    return 'İYİ AKŞAMLAR,';
+    if (saat < 12) return 'GÜNAYDIN';
+    if (saat < 18) return 'İYİ GÜNLER';
+    return 'İYİ AKŞAMLAR';
   }
 
   @override
@@ -104,75 +160,58 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
         widget.profile?.displayName ?? user?.displayName ?? 'Sporcu';
     final rutbe = widget.profile?.currentRank ?? 'Bronze 1';
     final kaslar = _secilenGunKaslari;
+    final uid = _activeUid ?? _resolvedUid;
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── HEADER ──
           _buildHeader(adSoyad, rutbe),
-
-          // ── HAFTALIK GÜN ŞERİDİ ──
           _buildHaftaSeridi(),
-
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: AppSpacing.screenHorizontal,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 20),
-
-                // ── SEÇİLEN GÜNÜN ANTRENMAN KARTI ──
-                _sectionBaslik(
-                  _bugunMu(_secilenGun) ? 'BUGÜN' : _secilenGunAdi.toUpperCase(),
-                  Icons.fitness_center_rounded,
-                  const Color(0xFF42A5F5),
+                const SizedBox(height: AppSpacing.xl),
+                AppSectionHeader(
+                  title: _bugunMu(_secilenGun)
+                      ? 'BUGÜNÜN ANTRENMANI'
+                      : _secilenGunAdi.toUpperCase(),
+                  isUppercase: true,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 _buildAntrenmaNKarti(kaslar),
-
-                const SizedBox(height: 24),
-
-                // ── GÜNLÜK EGZERSİZ LOGLARI ──
-                if (user != null) ...[
-                  _sectionBaslik(
-                    'GÜNLÜK ANTRENMAN',
-                    Icons.bar_chart_rounded,
-                    const Color(0xFFAB47BC),
+                const SizedBox(height: AppSpacing.xl),
+                if (uid != null && uid.isNotEmpty) ...[
+                  const AppSectionHeader(
+                    title: 'GÜNLÜK ANTRENMAN',
+                    isUppercase: true,
                   ),
-                  const SizedBox(height: 12),
-                  _buildGunlukLoglar(user.uid),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildGunlukLoglar(uid),
+                  const SizedBox(height: AppSpacing.xl),
                 ],
-
-                const SizedBox(height: 24),
-
-                // ── HAFTALIK PROGRAM ──
-                _sectionBaslik(
-                  'HAFTALIK PROGRAM',
-                  Icons.calendar_month_rounded,
-                  const Color(0xFFFFD600),
+                const AppSectionHeader(
+                  title: 'HAFTALIK PROGRAM',
+                  isUppercase: true,
                 ),
-                const SizedBox(height: 12),
-
-                if (widget.profile?.antrenmanProgrami != null &&
-                    widget.profile!.antrenmanProgrami.isNotEmpty)
+                const SizedBox(height: AppSpacing.md),
+                if (widget.profile?.antrenmanProgrami case final program?
+                    when program.isNotEmpty)
                   ..._haftalikProgram(
-                    widget.profile!.antrenmanProgrami,
+                    program,
                     _secilenGunAdi,
                   )
                 else
                   _boslukKart('Program bulunamadı'),
-
-                const SizedBox(height: 24),
-
-                // ── PROFİL ÖZETİ ──
-                _sectionBaslik(
-                  'PROFİL ÖZETİ',
-                  Icons.person_outline_rounded,
-                  const Color(0xFF42A5F5),
+                const SizedBox(height: AppSpacing.xl),
+                const AppSectionHeader(
+                  title: 'PROFİL ÖZETİ',
+                  isUppercase: true,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [
                     Expanded(
@@ -180,31 +219,32 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
                         'BOY',
                         '${widget.profile?.boy.toInt() ?? 0} cm',
                         Icons.height_rounded,
-                        const Color(0xFF42A5F5),
+                        context.secondaryColor,
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: _istatKart(
                         'KİLO',
                         '${widget.profile?.kilo.toInt() ?? 0} kg',
                         Icons.monitor_weight_outlined,
-                        const Color(0xFFAB47BC),
+                        context.primaryColor,
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: _istatKart(
                         'SPOR',
                         'Hf. ${widget.profile?.sporGunu ?? 0}G',
                         Icons.fitness_center_rounded,
-                        const Color(0xFFFFD600),
+                        context.warningColor,
                       ),
                     ),
                   ],
                 ),
-
-                SizedBox(height: MediaQuery.of(context).padding.bottom + 90),
+                SizedBox(
+                  height: MediaQuery.of(context).padding.bottom + 96,
+                ),
               ],
             ),
           ),
@@ -213,11 +253,7 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // HEADER
-  // ─────────────────────────────────────────────────────────────
   Widget _buildHeader(String adSoyad, String rutbe) {
-    final user = AuthService().currentUser;
     final profile = widget.profile;
     final renk = RankService.getRankColor(rutbe);
     final nextRank = RankService.getNextRank(rutbe);
@@ -230,117 +266,109 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
       profile?.currentSeasonVolume ?? 0,
     );
     final prevSeasonRank = profile?.previousSeasonRank ?? '';
-    final currentSeason = profile?.currentSeason ?? RankService.getCurrentSeasonId();
+    final currentSeason =
+        profile?.currentSeason ?? RankService.getCurrentSeasonId();
+    final firstName =
+        adSoyad.trim().isNotEmpty ? adSoyad.trim().split(' ').first : 'Sporcu';
 
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
-        24,
-        MediaQuery.of(context).padding.top + 20,
-        24,
-        20,
+        AppSpacing.lg,
+        MediaQuery.of(context).padding.top + AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
       ),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            context.scaffoldBackgroundColor,
-            renk.withValues(alpha: 0.06),
-          ],
+        color: context.scaffoldBackgroundColor,
+        border: Border(
+          bottom: BorderSide(
+            color: context.surfaceBorderColor,
+            width: AppColors.hairlineBorderWidth,
+          ),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Ad + Avatar ──
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _selamMesaji,
-                    style: AppFonts.nunito(
-                      fontSize: 12,
-                      color: context.textColor38,
-                      letterSpacing: 2,
-                      fontWeight: FontWeight.w600,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _selamMesaji,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.nunito(
+                        fontSize: 11,
+                        color: context.mutedTextColor,
+                        letterSpacing: 1.6,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    adSoyad.split(' ').first.toUpperCase(),
-                    style: AppFonts.barlowCondensed(
-                      fontSize: 36,
-                      color: context.textColor,
-                      letterSpacing: 2,
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      firstName.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.barlowCondensed(
+                        fontSize: 34,
+                        color: context.textColor,
+                        letterSpacing: 1.5,
+                        height: 1.05,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              // Avatar
+              const SizedBox(width: AppSpacing.md),
               Container(
-                width: 52,
-                height: 52,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
                     colors: RankService.getRankGradient(rutbe),
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: renk.withValues(alpha: 0.35),
-                      blurRadius: 12,
-                      spreadRadius: 2,
-                    ),
-                  ],
                 ),
                 child: Container(
                   margin: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: context.scaffoldBackgroundColor,
+                    color: context.cardColor,
                   ),
                   child: ClipOval(
-                    child: _buildAvatarImage(profile?.photoUrl, adSoyad, context),
+                    child:
+                        _buildAvatarImage(profile?.photoUrl, adSoyad, context),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-
-          // ── Rütbe Kartı ──
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              color: renk.withValues(alpha: 0.07),
-              border: Border.all(color: renk.withValues(alpha: 0.25)),
-            ),
+          const SizedBox(height: AppSpacing.lg),
+          AppCard(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            borderColor: renk.withValues(alpha: 0.35),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Rütbe
-                    Row(
-                      children: [
-                        Text(
-                          rutbe.toUpperCase(),
-                          style: AppFonts.barlowCondensed(
-                            fontSize: 20,
-                            color: renk,
-                            letterSpacing: 2,
-                          ),
+                    Expanded(
+                      child: Text(
+                        rutbe.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.barlowCondensed(
+                          fontSize: 22,
+                          color: renk,
+                          letterSpacing: 1.8,
                         ),
-                      ],
+                      ),
                     ),
-                    // Sezon + hacim
+                    const SizedBox(width: AppSpacing.sm),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -348,17 +376,19 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
                           RankService.getSeasonDisplayName(currentSeason),
                           style: AppFonts.nunito(
                             fontSize: 10,
-                            color: context.textColor38,
+                            color: context.mutedTextColor,
                             fontWeight: FontWeight.w600,
-                            letterSpacing: 1,
+                            letterSpacing: 0.8,
                           ),
                         ),
                         Text(
-                          RankService.formatVolume(profile?.currentSeasonVolume ?? 0),
+                          RankService.formatVolume(
+                            profile?.currentSeasonVolume ?? 0,
+                          ),
                           style: AppFonts.barlowCondensed(
-                            fontSize: 14,
-                            color: context.textColor54,
-                            letterSpacing: 1,
+                            fontSize: 15,
+                            color: context.textColor,
+                            letterSpacing: 0.8,
                           ),
                         ),
                       ],
@@ -366,89 +396,86 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
                   ],
                 ),
                 if (nextRank != null) ...[
-                  const SizedBox(height: 10),
-                  // Progress bar
+                  const SizedBox(height: AppSpacing.md),
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: AppRadius.pillBorder,
                     child: LinearProgressIndicator(
                       value: progress,
-                      backgroundColor: context.textColor.withValues(alpha: 0.06),
+                      backgroundColor: context.surfaceElevatedColor,
                       valueColor: AlwaysStoppedAnimation<Color>(renk),
                       minHeight: 6,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${(progress * 100).toInt()}% tamamlandı',
+                        '${(progress * 100).toInt()}%',
                         style: AppFonts.nunito(
-                          fontSize: 10,
-                          color: context.textColor38,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: context.mutedTextColor,
                         ),
                       ),
-                      Row(
-                        children: [
-                          Text(
-                            'Sıradaki: ',
-                            style: AppFonts.nunito(
-                              fontSize: 10,
-                              color: context.textColor24,
-                            ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          volumeToNext != null
+                              ? 'Sıradaki: ${nextRank['name']} (${RankService.formatVolume(volumeToNext)} kaldı)'
+                              : 'Sıradaki: ${nextRank['name']}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: AppFonts.nunito(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: context.mutedTextColor,
                           ),
-                          Text(
-                            nextRank['name'] as String,
-                            style: AppFonts.nunito(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: renk.withValues(alpha: 0.8),
-                            ),
-                          ),
-                          if (volumeToNext != null)
-                            Text(
-                              '  (${RankService.formatVolume(volumeToNext)} kaldı)',
-                              style: AppFonts.nunito(
-                                fontSize: 10,
-                                color: context.textColor24,
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
                 ] else ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'Efsane seviyeye ulaştın. Işıktan hızlısın!',
+                    'Efsane seviyeye ulaştın. Işıktan hızlısın.',
                     style: AppFonts.nunito(
-                      fontSize: 11,
-                      color: renk.withValues(alpha: 0.7),
+                      fontSize: 12,
+                      color: renk,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
-                const SizedBox(height: 8),
-                Divider(color: renk.withValues(alpha: 0.15), height: 1),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.md),
+                Divider(color: context.dividerColor, height: 1),
+                const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
-                    Icon(Icons.calendar_today_rounded, size: 11, color: renk.withValues(alpha: 0.6)),
-                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.calendar_today_rounded,
+                      size: 12,
+                      color: context.mutedTextColor,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
                     Text(
                       'SEZON BİTİŞİ: ',
                       style: AppFonts.nunito(
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                        color: renk.withValues(alpha: 0.6),
-                        letterSpacing: 0.5,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: context.mutedTextColor,
+                        letterSpacing: 0.6,
                       ),
                     ),
-                    Text(
-                      RankService.getSeasonEndDateString(),
-                      style: AppFonts.nunito(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: context.textColor54,
+                    Expanded(
+                      child: Text(
+                        RankService.getSeasonEndDateString(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.nunito(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: context.textColor,
+                        ),
                       ),
                     ),
                   ],
@@ -456,112 +483,116 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
               ],
             ),
           ),
-
-          // ── Badge satırı: Geçen Sezon + Streak ──
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              // Geçen sezon badge'i
-              if (prevSeasonRank.isNotEmpty) ...[              
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    color: context.textColor.withValues(alpha: 0.04),
-                    border: Border.all(
-                      color: context.textColor.withValues(alpha: 0.1),
+          if (prevSeasonRank.isNotEmpty || _streakFuture != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                if (prevSeasonRank.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadius.smBorder,
+                      color: context.cardColor,
+                      border: Border.all(
+                        color: context.surfaceBorderColor,
+                        width: AppColors.hairlineBorderWidth,
+                      ),
+                    ),
+                    child: Text(
+                      'Geçen Sezon: $prevSeasonRank',
+                      style: AppFonts.nunito(
+                        fontSize: 11,
+                        color: context.mutedTextColor,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Geçen Sezon: $prevSeasonRank',
-                        style: AppFonts.nunito(
-                          fontSize: 11,
-                          color: context.textColor38,
-                          fontWeight: FontWeight.w600,
+                if (_streakFuture != null)
+                  FutureBuilder<int>(
+                    future: _streakFuture,
+                    builder: (context, snap) {
+                      final streak = snap.data ?? 0;
+                      if (streak == 0) return const SizedBox.shrink();
+                      final streakColor = context.warningColor;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: 6,
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              // Streak badge
-              if (user != null)
-                FutureBuilder<int>(
-                  future: DatabaseService().getStreakCount(user.uid),
-                  builder: (context, snap) {
-                    final streak = snap.data ?? 0;
-                    if (streak == 0) return const SizedBox.shrink();
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        color: const Color(0xFFFF6D00).withValues(alpha: 0.12),
-                        border: Border.all(
-                          color: const Color(0xFFFF6D00).withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.whatshot_rounded, color: Color(0xFFFF6D00), size: 14),
-                          const SizedBox(width: 4),
-                          Text(
-                            '$streak GÜN',
-                            style: AppFonts.barlowCondensed(
-                              fontSize: 14,
-                              color: const Color(0xFFFF6D00),
-                              letterSpacing: 1.5,
-                            ),
+                        decoration: BoxDecoration(
+                          borderRadius: AppRadius.smBorder,
+                          color: streakColor.withValues(alpha: 0.12),
+                          border: Border.all(
+                            color: streakColor.withValues(alpha: 0.35),
+                            width: AppColors.hairlineBorderWidth,
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-            ],
-          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.local_fire_department_rounded,
+                              color: streakColor,
+                              size: 14,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Text(
+                              '$streak GÜN SERİ',
+                              style: AppFonts.barlowCondensed(
+                                fontSize: 13,
+                                color: streakColor,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-
-  // ─────────────────────────────────────────────────────────────
-  // HAFTALIK GÜN ŞERİDİ
-  // ─────────────────────────────────────────────────────────────
   Widget _buildHaftaSeridi() {
     final gunler = _gorunurGunler;
     final bugun = _bugunBaslangici();
 
     return Container(
       color: context.scaffoldBackgroundColor,
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 20, bottom: 10),
+            padding: const EdgeInsets.only(
+              left: AppSpacing.lg,
+              bottom: AppSpacing.sm,
+            ),
             child: Text(
-              _formatAyYil(_secilenGun),
+              _formatAyYil(_secilenGun).toUpperCase(),
               style: AppFonts.nunito(
-                fontSize: 12,
-                color: context.textColor38,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 1,
+                fontSize: 11,
+                color: context.mutedTextColor,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
               ),
             ),
           ),
           SizedBox(
-            height: 76,
+            height: 74,
             child: ListView.builder(
               controller: _haftaSeritiController,
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               physics: const BouncingScrollPhysics(),
               itemCount: gunler.length,
               itemBuilder: (context, i) {
@@ -571,39 +602,27 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
                 final gelecekMi = gun.isAfter(bugun);
 
                 return GestureDetector(
-                  onTap: () {
-                    if (!gelecekMi) {
-                      setState(() => _secilenGun = gun);
-                    }
-                  },
+                  onTap: gelecekMi ? null : () => _gunSec(gun),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+                    duration: AppDurations.fast,
+                    curve: AppDurations.standardCurve,
                     width: 56,
                     margin: const EdgeInsets.symmetric(horizontal: 5),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: AppRadius.lgBorder,
                       color: seciliMi
-                          ? context.secondaryColor
+                          ? context.primaryColor
                           : bugunMu
-                              ? context.secondaryColor.withValues(alpha: 0.15)
-                              : context.textColor.withValues(alpha: 0.04),
+                              ? context.primaryColor.withValues(alpha: 0.1)
+                              : context.cardColor,
                       border: Border.all(
                         color: seciliMi
-                            ? context.secondaryColor
+                            ? context.primaryColor
                             : bugunMu
-                                ? context.secondaryColor.withValues(alpha: 0.4)
-                                : Colors.transparent,
-                        width: 1.5,
+                                ? context.primaryColor.withValues(alpha: 0.4)
+                                : context.surfaceBorderColor,
+                        width: AppColors.hairlineBorderWidth,
                       ),
-                      boxShadow: seciliMi
-                          ? [
-                              BoxShadow(
-                                color: context.secondaryColor.withValues(alpha: 0.4),
-                                blurRadius: 12,
-                                spreadRadius: 0,
-                              ),
-                            ]
-                          : [],
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -614,36 +633,36 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
                             color: seciliMi
-                                ? Colors.white
+                                ? context.onPrimaryColor
                                 : gelecekMi
                                     ? context.textColor24
-                                    : context.textColor38,
-                            letterSpacing: 0.5,
+                                    : context.mutedTextColor,
+                            letterSpacing: 0.4,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           '${gun.day}',
                           style: AppFonts.barlowCondensed(
                             fontSize: 22,
                             color: seciliMi
-                                ? Colors.white
+                                ? context.onPrimaryColor
                                 : gelecekMi
                                     ? context.textColor24
                                     : bugunMu
-                                        ? context.secondaryColor
-                                        : context.textColor54,
+                                        ? context.primaryColor
+                                        : context.textColor,
                             height: 1,
                           ),
                         ),
                         if (bugunMu && !seciliMi) ...[
-                          const SizedBox(height: 4),
+                          const SizedBox(height: AppSpacing.xs),
                           Container(
                             width: 4,
                             height: 4,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: context.secondaryColor,
+                              color: context.primaryColor,
                             ),
                           ),
                         ],
@@ -659,160 +678,152 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // ANTRENMAN KARTI (seçilen günün kas grupları)
-  // ─────────────────────────────────────────────────────────────
   Widget _buildAntrenmaNKarti(List<String> kaslar) {
     final gelecek = _secilenGun.isAfter(_bugunBaslangici());
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: context.isDarkMode
-              ? (kaslar.isNotEmpty
-                  ? [const Color(0xFF1A1A35), const Color(0xFF111128)]
-                  : [const Color(0xFF1A1A1A), const Color(0xFF111111)])
-              : (kaslar.isNotEmpty
-                  ? [const Color(0xFFEBF5FE), const Color(0xFFD6EBFD)]
-                  : [const Color(0xFFF1F3F5), const Color(0xFFE9ECEF)]),
-        ),
-        border: Border.all(
-          color: kaslar.isNotEmpty
-              ? const Color(0xFF42A5F5).withValues(alpha: 0.3)
-              : context.textColor10,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: kaslar.isNotEmpty
-                ? const Color(0xFF42A5F5).withValues(alpha: 0.08)
-                : Colors.transparent,
-            blurRadius: 20,
-          ),
-        ],
-      ),
+    final statusColor = gelecek ? context.warningColor : context.successColor;
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      borderColor: kaslar.isNotEmpty
+          ? context.secondaryColor.withValues(alpha: 0.35)
+          : context.surfaceBorderColor,
       child: kaslar.isNotEmpty
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
+                        horizontal: AppSpacing.sm + 2,
+                        vertical: AppSpacing.xs,
+                      ),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        color: const Color(0xFF42A5F5).withValues(alpha: 0.15),
+                        borderRadius: AppRadius.smBorder,
+                        color: context.secondaryColor.withValues(alpha: 0.12),
                       ),
                       child: Text(
                         _secilenGunAdi.toUpperCase(),
                         style: AppFonts.nunito(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF42A5F5),
-                          letterSpacing: 1.5,
+                          color: context.secondaryColor,
+                          letterSpacing: 1,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
+                        horizontal: AppSpacing.sm + 2,
+                        vertical: AppSpacing.xs,
+                      ),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        color: gelecek
-                            ? Colors.orange.withValues(alpha: 0.12)
-                            : Colors.green.withValues(alpha: 0.15),
+                        borderRadius: AppRadius.smBorder,
+                        color: statusColor.withValues(alpha: 0.12),
                       ),
                       child: Text(
                         gelecek ? 'PLANLANDI' : 'ANTRENMAN GÜNÜ',
                         style: AppFonts.nunito(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: gelecek ? Colors.orange : Colors.green,
-                          letterSpacing: 1,
+                          color: statusColor,
+                          letterSpacing: 0.8,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 Text(
                   'HEDEF KASLAR',
                   style: AppFonts.nunito(
                     fontSize: 10,
-                    color: context.textColor30,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.w600,
+                    color: context.mutedTextColor,
+                    letterSpacing: 1.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.sm),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: kaslar.map((kas) => _kasChip(kas)).toList(),
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: kaslar.map(_kasChip).toList(),
                 ),
               ],
             )
           : Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: context.textColor.withValues(alpha: 0.05),
+                    color: context.surfaceElevatedColor,
                   ),
                   child: Icon(
                     Icons.hotel_rounded,
-                    color: context.textColor30,
-                    size: 24,
+                    color: context.mutedTextColor,
+                    size: 22,
                   ),
                 ),
-                const SizedBox(width: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'DİNLENME GÜNÜ',
-                      style: AppFonts.barlowCondensed(
-                        fontSize: 20,
-                        color: context.textColor54,
-                        letterSpacing: 1.5,
+                const SizedBox(width: AppSpacing.lg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'DİNLENME GÜNÜ',
+                        style: AppFonts.barlowCondensed(
+                          fontSize: 20,
+                          color: context.textColor,
+                          letterSpacing: 1.4,
+                        ),
                       ),
-                    ),
-                    Text(
-                      'Kaslar uyurken büyür. İyi dinlen!',
-                      style: AppFonts.nunito(
-                        fontSize: 12,
-                        color: context.textColor30,
+                      const SizedBox(height: 2),
+                      Text(
+                        'Kaslar dinlenirken gelişir. Bugünü toparlanmaya ayır.',
+                        style: AppFonts.nunito(
+                          fontSize: 12,
+                          color: context.mutedTextColor,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // GÜNLÜK EGZERSİZ LOGLARI (Firestore stream)
-  // ─────────────────────────────────────────────────────────────
   Widget _buildGunlukLoglar(String uid) {
+    final stream = _dailyLogsStream;
+    if (stream == null) {
+      return _boslukKart('Bu gün için henüz egzersiz logu yok.');
+    }
+
     return StreamBuilder<List<ExerciseLog>>(
-      stream: DatabaseService().streamDailyExerciseLogs(uid, _secilenGun),
+      stream: stream,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 20),
-              child: CircularProgressIndicator(
-                color: Color(0xFFAB47BC),
-                strokeWidth: 2,
-              ),
-            ),
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const AppLoadingView(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+          );
+        }
+
+        final error = snapshot.error;
+        if (snapshot.hasError && error != null) {
+          final failure = AppFailure.fromException(error);
+          return AppErrorState(
+            title: 'Antrenman verileri alınamadı',
+            message: failure.message,
+            onRetry: () {
+              setState(() {
+                _dailyLogsStream =
+                    _dbService.streamDailyExerciseLogs(uid, _secilenGun);
+              });
+            },
           );
         }
 
@@ -826,7 +837,6 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
           );
         }
 
-        // İstatistikler
         int toplamSet = 0;
         double toplamHacim = 0;
         for (final log in loglar) {
@@ -838,7 +848,6 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
 
         return Column(
           children: [
-            // İstatistik kartları
             Row(
               children: [
                 Expanded(
@@ -846,32 +855,31 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
                     '${loglar.length}',
                     'Egzersiz',
                     Icons.fitness_center_rounded,
-                    const Color(0xFFAB47BC),
+                    context.primaryColor,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: _gunlukIstatKart(
                     '$toplamSet',
                     'Set',
                     Icons.repeat_rounded,
-                    const Color(0xFF42A5F5),
+                    context.secondaryColor,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: _gunlukIstatKart(
                     '${toplamHacim.toStringAsFixed(0)} kg',
                     'Hacim',
                     Icons.bolt_rounded,
-                    const Color(0xFFFFD600),
+                    context.warningColor,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            // Egzersiz listesi
-            ...loglar.map((log) => _logKart(log)),
+            const SizedBox(height: AppSpacing.md),
+            ...loglar.map(_logKart),
           ],
         );
       },
@@ -879,34 +887,41 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
   }
 
   Widget _gunlukIstatKart(
-      String deger, String baslik, IconData ikon, Color renk) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: renk.withValues(alpha: 0.08),
-        border: Border.all(color: renk.withValues(alpha: 0.25)),
+    String deger,
+    String baslik,
+    IconData ikon,
+    Color renk,
+  ) {
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpacing.md,
+        horizontal: AppSpacing.sm,
       ),
+      borderColor: renk.withValues(alpha: 0.25),
       child: Column(
         children: [
           Icon(ikon, color: renk, size: 18),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.xs + 2),
           Text(
             deger,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.barlowCondensed(
               fontSize: 20,
               color: context.textColor,
-              letterSpacing: 1,
+              letterSpacing: 0.8,
             ),
           ),
           const SizedBox(height: 2),
           Text(
-            baslik,
+            baslik.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.nunito(
               fontSize: 9,
-              color: context.textColor30,
-              letterSpacing: 1.5,
-              fontWeight: FontWeight.w600,
+              color: context.mutedTextColor,
+              letterSpacing: 1.2,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -920,72 +935,78 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
       (sum, s) => sum + s.kilo * s.tekrar,
     );
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: context.isDarkMode ? const Color(0xFF111120) : context.cardColor,
-        border: Border.all(color: const Color(0xFFAB47BC).withValues(alpha: 0.2)),
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Text(
                   log.hareketAdi,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFonts.nunito(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: context.textColor,
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: AppSpacing.sm),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm + 2,
+                  vertical: AppSpacing.xs,
+                ),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: const Color(0xFFAB47BC).withValues(alpha: 0.15),
+                  borderRadius: AppRadius.smBorder,
+                  color: context.primaryColor.withValues(alpha: 0.12),
                 ),
                 child: Text(
-                  '${log.setler.length} set • ${toplamHacim.toStringAsFixed(0)} kg',
+                  '${log.setler.length} set · ${toplamHacim.toStringAsFixed(0)} kg',
                   style: AppFonts.nunito(
                     fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFAB47BC),
+                    fontWeight: FontWeight.w700,
+                    color: context.primaryColor,
                   ),
                 ),
               ),
             ],
           ),
           if (log.setler.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: log.setler.map((set) {
+                final kiloStr = set.kilo == set.kilo.toInt()
+                    ? '${set.kilo.toInt()}'
+                    : '${set.kilo}';
                 return Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
+                    horizontal: AppSpacing.sm + 2,
+                    vertical: AppSpacing.xs,
                   ),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    color: context.textColor.withValues(alpha: 0.05),
+                    borderRadius: AppRadius.smBorder,
+                    color: context.surfaceElevatedColor,
                     border: Border.all(
-                      color: context.textColor.withValues(alpha: 0.08),
+                      color: context.surfaceBorderColor,
+                      width: AppColors.hairlineBorderWidth,
                     ),
                   ),
                   child: Text(
-                    'S${set.setNo}: ${set.kilo}kg × ${set.tekrar}',
+                    'S${set.setNo}: ${kiloStr}kg x ${set.tekrar}',
                     style: AppFonts.nunito(
                       fontSize: 11,
-                      color: context.textColor54,
-                      fontWeight: FontWeight.w500,
+                      color: context.textColor70,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 );
@@ -997,116 +1018,108 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // YARDIMCI WİDGETLER
-  // ─────────────────────────────────────────────────────────────
-
-  Widget _sectionBaslik(String baslik, IconData ikon, Color renk) {
-    return Row(
-      children: [
-        Icon(ikon, color: renk, size: 16),
-        const SizedBox(width: 8),
-        Text(
-          baslik,
-          style: AppFonts.nunito(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: renk,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _kasChip(String kas) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: 6,
+      ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: const Color(0xFF42A5F5).withValues(alpha: 0.12),
+        borderRadius: AppRadius.pillBorder,
+        color: context.secondaryColor.withValues(alpha: 0.12),
         border: Border.all(
-          color: const Color(0xFF42A5F5).withValues(alpha: 0.4),
+          color: context.secondaryColor.withValues(alpha: 0.35),
+          width: AppColors.hairlineBorderWidth,
         ),
       ),
       child: Text(
         kas,
         style: AppFonts.nunito(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: const Color(0xFF42A5F5),
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: context.secondaryColor,
         ),
       ),
     );
   }
 
   List<Widget> _haftalikProgram(
-      Map<String, List<String>> program, String secilenGun) {
+    Map<String, List<String>> program,
+    String secilenGun,
+  ) {
     const gunSirasi = [
-      'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe',
-      'Cuma', 'Cumartesi', 'Pazar'
+      'Pazartesi',
+      'Salı',
+      'Çarşamba',
+      'Perşembe',
+      'Cuma',
+      'Cumartesi',
+      'Pazar',
     ];
     return gunSirasi.map((gun) {
       final kaslar = program[gun] ?? [];
       final buBugun = gun == secilenGun;
-      return Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          color: buBugun
-              ? const Color(0xFF42A5F5).withValues(alpha: 0.1)
-              : context.cardColor,
-          border: Border.all(
-            color: buBugun
-                ? const Color(0xFF42A5F5).withValues(alpha: 0.4)
-                : context.textColor.withValues(alpha: 0.05),
-            width: buBugun ? 1.5 : 1,
-          ),
+      return AppCard(
+        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.md,
         ),
+        backgroundColor: buBugun
+            ? context.secondaryColor.withValues(alpha: 0.08)
+            : context.cardColor,
+        borderColor: buBugun
+            ? context.secondaryColor.withValues(alpha: 0.4)
+            : context.surfaceBorderColor,
         child: Row(
           children: [
             if (buBugun)
               Container(
-                width: 4,
-                height: 32,
-                margin: const EdgeInsets.only(right: 12),
+                width: 3,
+                height: 24,
+                margin: const EdgeInsets.only(right: AppSpacing.md),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                  color: const Color(0xFF42A5F5),
+                  borderRadius: AppRadius.pillBorder,
+                  color: context.secondaryColor,
                 ),
               ),
             SizedBox(
-              width: 90,
+              width: 92,
               child: Text(
                 gun.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppFonts.barlowCondensed(
                   fontSize: 16,
-                  color: buBugun ? const Color(0xFF42A5F5) : context.textColor54,
-                  letterSpacing: 1,
+                  color: buBugun ? context.secondaryColor : context.textColor,
+                  letterSpacing: 0.8,
                 ),
               ),
             ),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: kaslar.isEmpty
                   ? Text(
                       'Dinlenme',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppFonts.nunito(
                         fontSize: 12,
-                        color: context.textColor24,
+                        color: context.mutedTextColor,
                         fontStyle: FontStyle.italic,
                       ),
                     )
                   : Text(
-                      kaslar.join(' • '),
+                      kaslar.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppFonts.nunito(
                         fontSize: 12,
-                        color: buBugun ? context.textColor70 : context.textColor38,
-                        fontWeight: buBugun
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+                        color:
+                            buBugun ? context.textColor : context.mutedTextColor,
+                        fontWeight:
+                            buBugun ? FontWeight.w600 : FontWeight.w500,
                       ),
-                      overflow: TextOverflow.ellipsis,
                     ),
             ),
           ],
@@ -1116,34 +1129,41 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
   }
 
   Widget _istatKart(
-      String baslik, String deger, IconData ikon, Color renk) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: context.cardColor,
-        border: Border.all(color: renk.withValues(alpha: 0.2)),
+    String baslik,
+    String deger,
+    IconData ikon,
+    Color renk,
+  ) {
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpacing.lg,
+        horizontal: AppSpacing.sm,
       ),
+      borderColor: renk.withValues(alpha: 0.25),
       child: Column(
         children: [
           Icon(ikon, color: renk, size: 20),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             deger,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.barlowCondensed(
               fontSize: 18,
               color: context.textColor,
-              letterSpacing: 1,
+              letterSpacing: 0.8,
             ),
           ),
           const SizedBox(height: 2),
           Text(
             baslik,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.nunito(
               fontSize: 9,
-              color: context.textColor30,
-              letterSpacing: 1.5,
-              fontWeight: FontWeight.w600,
+              color: context.mutedTextColor,
+              letterSpacing: 1.2,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -1152,33 +1172,40 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
   }
 
   Widget _boslukKart(String mesaj) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: context.cardColor,
-        border: Border.all(color: context.textColor10),
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpacing.xl,
+        horizontal: AppSpacing.lg,
       ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.inbox_outlined,
-            color: context.textColor24,
-            size: 32,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            mesaj,
-            style: AppFonts.nunito(fontSize: 13, color: context.textColor30),
-            textAlign: TextAlign.center,
-          ),
-        ],
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          children: [
+            Icon(
+              Icons.inbox_outlined,
+              color: context.mutedTextColor,
+              size: 28,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              mesaj,
+              style: AppFonts.nunito(
+                fontSize: 13,
+                color: context.mutedTextColor,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildAvatarImage(String? photoUrl, String adSoyad, BuildContext context) {
+  Widget _buildAvatarImage(
+    String? photoUrl,
+    String adSoyad,
+    BuildContext context,
+  ) {
     if (photoUrl != null && photoUrl.isNotEmpty) {
       if (photoUrl.startsWith('data:image') || !photoUrl.startsWith('http')) {
         try {
@@ -1201,7 +1228,8 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
           width: double.infinity,
           height: double.infinity,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => _fallbackAvatar(adSoyad, context),
+          errorBuilder: (context, error, stackTrace) =>
+              _fallbackAvatar(adSoyad, context),
         );
       }
     }
@@ -1222,8 +1250,18 @@ class _AnaSayfaTabState extends State<AnaSayfaTab> {
 
   String _formatAyYil(DateTime gun) {
     const aylar = [
-      'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-      'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'
+      'Ocak',
+      'Şubat',
+      'Mart',
+      'Nisan',
+      'Mayıs',
+      'Haziran',
+      'Temmuz',
+      'Ağustos',
+      'Eylül',
+      'Ekim',
+      'Kasım',
+      'Aralık',
     ];
     return '${aylar[gun.month - 1]} ${gun.year}';
   }

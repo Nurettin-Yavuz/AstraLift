@@ -1,13 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+
+import 'package:astralift/core/errors/result.dart';
+import 'package:astralift/core/services/rank_service.dart';
+import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/utils/app_logger.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../../core/services/rank_service.dart';
-import '../../../core/utils/app_logger.dart';
 
 enum StoryTheme {
   cyberpunk('CYBERPUNK MORU', Color(0xFFAB47BC), [Color(0xFFE040FB), Color(0xFF7B1FA2)]),
@@ -72,43 +78,52 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
     setState(() => _isExporting = true);
 
     try {
-      // Small delay to ensure the widget is fully rendered
       await Future.delayed(const Duration(milliseconds: 100));
+      if (!mounted) return;
 
-      final boundary = _repaintBoundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) throw Exception("Render boundary not found");
+      final renderObject = _repaintBoundaryKey.currentContext?.findRenderObject();
+      if (renderObject is! RenderRepaintBoundary) {
+        throw const StorageFailure(
+          'Kart görüntüsü oluşturulamadı. Lütfen tekrar deneyin.',
+        );
+      }
 
-      final image = await boundary.toImage(pixelRatio: 3.0); // 3x for high-quality resolution (Stories look clean)
+      final image = await renderObject.toImage(pixelRatio: 3.0);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       final bytes = byteData?.buffer.asUint8List();
-
-      if (bytes != null) {
-        final tempDir = await getTemporaryDirectory();
-        final file = await File('${tempDir.path}/astralift_pr_share.png').create();
-        await file.writeAsBytes(bytes);
-
-        final xFile = XFile(file.path);
-        final shareText = widget.isRankShare
-            ? 'AstraLift ile yeni bir rütbeye ulastim! #AstraLift'
-            : 'AstraLift ile yeni bir rekor kirdim! #AstraLift';
-
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [xFile],
-            text: shareText,
-          ),
+      if (bytes == null) {
+        throw const StorageFailure(
+          'Kart görseli dışa aktarılamadı. Lütfen tekrar deneyin.',
         );
       }
-    } catch (e) {
-      AppLogger.error('PRStory', 'Paylaşım kartı oluşturma hatası', e);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Kart paylaşılırken bir hata oluştu: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
+
+      final tempDir = await getTemporaryDirectory();
+      final file =
+          await File('${tempDir.path}/astralift_pr_share.png').create();
+      await file.writeAsBytes(bytes);
+      if (!mounted) return;
+
+      final xFile = XFile(file.path);
+      final shareText = widget.isRankShare
+          ? 'AstraLift ile yeni bir rütbeye ulastim! #AstraLift'
+          : 'AstraLift ile yeni bir rekor kirdim! #AstraLift';
+
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [xFile],
+          text: shareText,
+        ),
+      );
+    } catch (e, st) {
+      AppLogger.error('PRStory', 'Paylaşım kartı oluşturma hatası', e, st);
+      if (!mounted) return;
+      final failure = AppFailure.fromException(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(failure.message),
+          backgroundColor: context.dangerColor,
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isExporting = false);
@@ -116,7 +131,11 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
     }
   }
 
-  Widget _buildAvatarImage(String? photoUrl, String adSoyad, BuildContext context) {
+  Widget _buildAvatarImage(
+    String? photoUrl,
+    String adSoyad,
+    BuildContext context,
+  ) {
     if (photoUrl != null && photoUrl.isNotEmpty) {
       if (photoUrl.startsWith('data:image') || !photoUrl.startsWith('http')) {
         try {
@@ -139,14 +158,15 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
           width: double.infinity,
           height: double.infinity,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => _fallbackAvatar(adSoyad, context),
+          errorBuilder: (context, error, stackTrace) =>
+              _fallbackAvatar(adSoyad),
         );
       }
     }
-    return _fallbackAvatar(adSoyad, context);
+    return _fallbackAvatar(adSoyad);
   }
 
-  Widget _fallbackAvatar(String adSoyad, BuildContext context) {
+  Widget _fallbackAvatar(String adSoyad) {
     return Center(
       child: Text(
         adSoyad.isNotEmpty ? adSoyad[0].toUpperCase() : 'A',
@@ -165,20 +185,22 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
         : '${widget.prKilo} KG';
 
     return Scaffold(
-      backgroundColor: const Color(0xFF09090B),
+      backgroundColor: context.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: context.textColor,
+            size: 20,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           widget.isRankShare ? 'RÜTBE KARTI OLUŞTUR' : 'HİKAYE KARTI OLUŞTUR',
           style: AppFonts.barlowCondensed(
             fontSize: 22,
-            color: Colors.white,
-            letterSpacing: 2,
+            color: context.textColor,
+            letterSpacing: 1.8,
           ),
         ),
         centerTitle: true,
@@ -186,10 +208,15 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.lg,
+            AppSpacing.xl,
+            MediaQuery.of(context).padding.bottom + AppSpacing.xxl,
+          ),
           child: Column(
             children: [
-              // --- CARD PREVIEW AREA ---
+              // --- CARD PREVIEW AREA (9:16 dark story canvas) ---
               Center(
                 child: RepaintBoundary(
                   key: _repaintBoundaryKey,
@@ -199,15 +226,15 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                       clipBehavior: ui.Clip.antiAlias,
                       decoration: BoxDecoration(
                         color: const Color(0xFF060608),
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: AppRadius.xxlBorder,
                         border: Border.all(
-                          color: _currentTheme.primaryColor.withValues(alpha: 0.15),
-                          width: 1,
+                          color: _currentTheme.primaryColor
+                              .withValues(alpha: 0.2),
+                          width: AppColors.hairlineBorderWidth,
                         ),
                       ),
                       child: Stack(
                         children: [
-                          // Glow 1: Top Right (Primary)
                           Positioned(
                             top: -100,
                             right: -100,
@@ -218,14 +245,14 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                 shape: BoxShape.circle,
                                 gradient: RadialGradient(
                                   colors: [
-                                    _currentTheme.primaryColor.withValues(alpha: 0.18),
+                                    _currentTheme.primaryColor
+                                        .withValues(alpha: 0.18),
                                     Colors.transparent,
                                   ],
                                 ),
                               ),
                             ),
                           ),
-                          // Glow 2: Center (Secondary)
                           Positioned(
                             bottom: 120,
                             left: -120,
@@ -236,47 +263,47 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                 shape: BoxShape.circle,
                                 gradient: RadialGradient(
                                   colors: [
-                                    _currentTheme.gradientColors.last.withValues(alpha: 0.14),
+                                    _currentTheme.gradientColors.last
+                                        .withValues(alpha: 0.14),
                                     Colors.transparent,
                                   ],
                                 ),
                               ),
                             ),
                           ),
-                          // Border framing line inside card
                           Positioned.fill(
                             child: Container(
-                              margin: const EdgeInsets.all(16),
+                              margin: const EdgeInsets.all(AppSpacing.lg),
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: AppRadius.lgBorder,
                                 border: Border.all(
-                                  color: _currentTheme.primaryColor.withValues(alpha: 0.12),
-                                  width: 1,
+                                  color: _currentTheme.primaryColor
+                                      .withValues(alpha: 0.12),
+                                  width: AppColors.hairlineBorderWidth,
                                 ),
                               ),
                             ),
                           ),
-                          // Content Column
                           Padding(
-                            padding: const EdgeInsets.all(32),
+                            padding: const EdgeInsets.all(AppSpacing.xxl),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                // Top Header
                                 Column(
                                   children: [
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: AppSpacing.md),
                                     Text(
                                       widget.isRankShare
-                                          ? 'A S T R A L I F T  •  R A N K'
-                                          : 'A S T R A L I F T  •  P R',
+                                          ? 'A S T R A L I F T  ·  R A N K'
+                                          : 'A S T R A L I F T  ·  P R',
+                                      textAlign: TextAlign.center,
                                       style: AppFonts.barlowCondensed(
                                         fontSize: 14,
                                         color: _currentTheme.primaryColor,
                                         letterSpacing: 4,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
+                                    const SizedBox(height: AppSpacing.xs),
                                     Text(
                                       widget.isRankShare
                                           ? 'YENİ SEVİYE ULAŞILDI'
@@ -290,12 +317,11 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                     ),
                                   ],
                                 ),
-                                // Middle content (Workout & Name)
                                 Column(
                                   children: [
-                                    // User Avatar & Rank Name
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       children: [
                                         Container(
                                           width: 44,
@@ -303,7 +329,10 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
                                             gradient: LinearGradient(
-                                              colors: RankService.getRankGradient(widget.userRank),
+                                              colors:
+                                                  RankService.getRankGradient(
+                                                widget.userRank,
+                                              ),
                                             ),
                                           ),
                                           child: Container(
@@ -313,42 +342,60 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                               color: Color(0xFF060608),
                                             ),
                                             child: ClipOval(
-                                              child: _buildAvatarImage(widget.userPhotoUrl, widget.userDisplayName, context),
+                                              child: _buildAvatarImage(
+                                                widget.userPhotoUrl,
+                                                widget.userDisplayName,
+                                                context,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 12),
-                                        Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              widget.userDisplayName.toUpperCase(),
-                                              style: AppFonts.nunito(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w800,
-                                                color: Colors.white,
-                                                letterSpacing: 0.5,
-                                              ),
-                                            ),
-                                            if (_showRank)
+                                        const SizedBox(width: AppSpacing.md),
+                                        Flexible(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
                                               Text(
-                                                widget.userRank.toUpperCase(),
-                                                style: AppFonts.barlowCondensed(
-                                                  fontSize: 11,
-                                                  color: RankService.getRankColor(widget.userRank),
-                                                  letterSpacing: 1,
+                                                widget.userDisplayName
+                                                    .toUpperCase(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppFonts.nunito(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Colors.white,
+                                                  letterSpacing: 0.5,
                                                 ),
                                               ),
-                                          ],
+                                              if (_showRank)
+                                                Text(
+                                                  widget.userRank.toUpperCase(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style:
+                                                      AppFonts.barlowCondensed(
+                                                    fontSize: 11,
+                                                    color: RankService
+                                                        .getRankColor(
+                                                      widget.userRank,
+                                                    ),
+                                                    letterSpacing: 1,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 32),
-                                    // Exercise Name / Category Label
+                                    const SizedBox(height: AppSpacing.xxl),
                                     Text(
                                       widget.isRankShare
                                           ? 'SEZON RÜTBESİ'
                                           : widget.hareketAdi.toUpperCase(),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: AppFonts.barlowCondensed(
                                         fontSize: widget.isRankShare ? 20 : 26,
                                         color: Colors.white70,
@@ -356,34 +403,42 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                       ),
                                       textAlign: TextAlign.center,
                                     ),
-                                    const SizedBox(height: 8),
-                                    // Glow effect for large text (rank or weight)
+                                    const SizedBox(height: AppSpacing.sm),
                                     Stack(
                                       alignment: Alignment.center,
                                       children: [
-                                        // Ambient glow behind text
                                         Text(
-                                          widget.isRankShare ? widget.userRank.toUpperCase() : kiloStr,
+                                          widget.isRankShare
+                                              ? widget.userRank.toUpperCase()
+                                              : kiloStr,
                                           style: AppFonts.barlowCondensed(
                                             fontSize: widget.isRankShare
-                                                ? (widget.userRank.length > 8 ? 44.0 : 56.0)
+                                                ? (widget.userRank.length > 8
+                                                    ? 44.0
+                                                    : 56.0)
                                                 : 72.0,
-                                            color: _currentTheme.primaryColor.withValues(alpha: 0.15),
+                                            color: _currentTheme.primaryColor
+                                                .withValues(alpha: 0.15),
                                             letterSpacing: 2,
                                           ),
                                         ),
-                                        // Main text
                                         Text(
-                                          widget.isRankShare ? widget.userRank.toUpperCase() : kiloStr,
+                                          widget.isRankShare
+                                              ? widget.userRank.toUpperCase()
+                                              : kiloStr,
                                           style: AppFonts.barlowCondensed(
                                             fontSize: widget.isRankShare
-                                                ? (widget.userRank.length > 8 ? 42.0 : 54.0)
+                                                ? (widget.userRank.length > 8
+                                                    ? 42.0
+                                                    : 54.0)
                                                 : 70.0,
                                             color: Colors.white,
                                             letterSpacing: 2,
                                             shadows: [
                                               Shadow(
-                                                color: _currentTheme.primaryColor.withValues(alpha: 0.7),
+                                                color: _currentTheme
+                                                    .primaryColor
+                                                    .withValues(alpha: 0.7),
                                                 blurRadius: 20,
                                               ),
                                             ],
@@ -392,8 +447,9 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                         ),
                                       ],
                                     ),
-                                    if (widget.isRankShare && widget.prKilo > 0) ...[
-                                      const SizedBox(height: 12),
+                                    if (widget.isRankShare &&
+                                        widget.prKilo > 0) ...[
+                                      const SizedBox(height: AppSpacing.md),
                                       Text(
                                         'TOPLAM HACİM: ${RankService.formatVolume(widget.prKilo)}',
                                         style: AppFonts.barlowCondensed(
@@ -405,7 +461,6 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                     ],
                                   ],
                                 ),
-                                // Bottom footer
                                 Column(
                                   children: [
                                     if (_showLogo) ...[
@@ -417,18 +472,19 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                                           letterSpacing: 3,
                                         ),
                                       ),
-                                      const SizedBox(height: 4),
+                                      const SizedBox(height: AppSpacing.xs),
                                     ],
                                     Text(
                                       'A S T R A L I F T . A P P',
                                       style: AppFonts.nunito(
                                         fontSize: 8,
                                         fontWeight: FontWeight.bold,
-                                        color: _currentTheme.primaryColor.withValues(alpha: 0.5),
+                                        color: _currentTheme.primaryColor
+                                            .withValues(alpha: 0.5),
                                         letterSpacing: 1.5,
                                       ),
                                     ),
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: AppSpacing.md),
                                   ],
                                 ),
                               ],
@@ -440,60 +496,63 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
 
               // --- CUSTOMIZATION PANEL ---
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  color: const Color(0xFF18181B),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                ),
+              AppCard(
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'NEON PARILTI RENGİ',
-                      style: AppFonts.barlowCondensed(
-                        fontSize: 14,
-                        color: Colors.white70,
-                        letterSpacing: 1.5,
-                      ),
+                    const AppSectionHeader(
+                      title: 'NEON PARILTI RENGİ',
+                      isUppercase: true,
                     ),
-                    const SizedBox(height: 12),
-                    // Theme circles
+                    const SizedBox(height: AppSpacing.md),
                     SizedBox(
-                      height: 48,
+                      height: 44,
                       child: ListView.builder(
                         scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
                         itemCount: StoryTheme.values.length,
                         itemBuilder: (ctx, i) {
                           final t = StoryTheme.values[i];
                           final secili = _currentTheme == t;
                           return GestureDetector(
-                            onTap: () => setState(() => _currentTheme = t),
-                            child: Container(
-                              margin: const EdgeInsets.only(right: 12),
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _currentTheme = t);
+                            },
+                            child: AnimatedContainer(
+                              duration: AppDurations.fast,
+                              margin: const EdgeInsets.only(right: AppSpacing.sm),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.lg,
+                              ),
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: AppRadius.mdBorder,
                                 color: secili
-                                    ? t.primaryColor.withValues(alpha: 0.15)
-                                    : Colors.transparent,
+                                    ? t.primaryColor.withValues(alpha: 0.14)
+                                    : context.surfaceElevatedColor,
                                 border: Border.all(
-                                  color: secili ? t.primaryColor : Colors.white.withValues(alpha: 0.15),
-                                  width: 1.5,
+                                  color: secili
+                                      ? t.primaryColor
+                                      : context.surfaceBorderColor,
+                                  width: secili
+                                      ? 1.5
+                                      : AppColors.hairlineBorderWidth,
                                 ),
                               ),
                               child: Center(
                                 child: Text(
                                   t.name.split(' ').last,
                                   style: AppFonts.nunito(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: secili ? t.primaryColor : Colors.white60,
-                                    letterSpacing: 1,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: secili
+                                        ? t.primaryColor
+                                        : context.mutedTextColor,
+                                    letterSpacing: 0.8,
                                   ),
                                 ),
                               ),
@@ -502,99 +561,68 @@ class _PrStoryGeneratorScreenState extends State<PrStoryGeneratorScreen> {
                         },
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    Divider(color: Colors.white.withValues(alpha: 0.08), height: 1),
-                    const SizedBox(height: 20),
-                    // Toggles
+                    const SizedBox(height: AppSpacing.lg),
+                    Divider(color: context.dividerColor, height: 1),
+                    const SizedBox(height: AppSpacing.md),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Rütbemi Göster',
-                          style: AppFonts.nunito(
-                            fontSize: 13,
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            'Rütbemi Göster',
+                            style: AppFonts.nunito(
+                              fontSize: 13,
+                              color: context.textColor,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         Switch(
                           value: _showRank,
                           onChanged: (val) => setState(() => _showRank = val),
                           activeThumbColor: _currentTheme.primaryColor,
-                          activeTrackColor: _currentTheme.primaryColor.withValues(alpha: 0.3),
+                          activeTrackColor:
+                              _currentTheme.primaryColor.withValues(alpha: 0.3),
                         ),
                       ],
                     ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Mottoyu Göster',
-                          style: AppFonts.nunito(
-                            fontSize: 13,
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            'Mottoyu Göster',
+                            style: AppFonts.nunito(
+                              fontSize: 13,
+                              color: context.textColor,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         Switch(
                           value: _showLogo,
                           onChanged: (val) => setState(() => _showLogo = val),
                           activeThumbColor: _currentTheme.primaryColor,
-                          activeTrackColor: _currentTheme.primaryColor.withValues(alpha: 0.3),
+                          activeTrackColor:
+                              _currentTheme.primaryColor.withValues(alpha: 0.3),
                         ),
                       ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: AppSpacing.xl),
 
               // --- SHARE BUTTON ---
-              GestureDetector(
-                onTap: _isExporting ? null : _shareCard,
-                child: Container(
-                  height: 56,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    color: _currentTheme.primaryColor,
-                    boxShadow: [
-                      BoxShadow(
-                        color: _currentTheme.primaryColor.withValues(alpha: 0.3),
-                        blurRadius: 20,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: _isExporting
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.black),
-                            ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.share_rounded, color: Colors.black, size: 20),
-                              const SizedBox(width: 8),
-                              Text(
-                                'HİKAYEDE PAYLAŞ',
-                                style: AppFonts.barlowCondensed(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black,
-                                  letterSpacing: 2,
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-                ),
+              AppButton(
+                label: 'Hikayede Paylaş',
+                icon: Icons.share_rounded,
+                variant: AppButtonVariant.primary,
+                isFullWidth: true,
+                isLoading: _isExporting,
+                minHeight: 54,
+                onPressed: _isExporting ? null : _shareCard,
               ),
-              const SizedBox(height: 32),
             ],
           ),
         ),

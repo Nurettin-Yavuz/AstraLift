@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:astralift/core/errors/result.dart';
 import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/security/input_validator.dart';
 import '../../core/utils/app_logger.dart';
 import 'giris_ekrani.dart';
@@ -17,6 +20,9 @@ class _SifreSifirlamaEkraniState extends State<SifreSifirlamaEkrani> {
   final _formKey = GlobalKey<FormState>();
   final _sifreKontrolcu = TextEditingController();
   final _sifreTekrarKontrolcu = TextEditingController();
+  final _sifreFocusNode = FocusNode();
+  final _sifreTekrarFocusNode = FocusNode();
+
   bool _yukleniyor = false;
   bool _sifreGoster = false;
   bool _sifreTekrarGoster = false;
@@ -25,6 +31,8 @@ class _SifreSifirlamaEkraniState extends State<SifreSifirlamaEkrani> {
   void dispose() {
     _sifreKontrolcu.dispose();
     _sifreTekrarKontrolcu.dispose();
+    _sifreFocusNode.dispose();
+    _sifreTekrarFocusNode.dispose();
     super.dispose();
   }
 
@@ -37,54 +45,54 @@ class _SifreSifirlamaEkraniState extends State<SifreSifirlamaEkrani> {
         UserAttributes(password: _sifreKontrolcu.text),
       );
       AppLogger.success('SifreSifirla', 'Şifre başarıyla güncellendi');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Şifreniz başarıyla güncellendi! Giriş yapabilirsiniz.',
-              style: AppFonts.nunito(color: Colors.white),
-            ),
-            backgroundColor: const Color(0xFF66BB6A),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            margin: const EdgeInsets.all(16),
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Şifreniz başarıyla güncellendi! Giriş yapabilirsiniz.',
+            style: AppFonts.nunito(color: Colors.white),
           ),
-        );
-        await Future.delayed(const Duration(seconds: 1));
-        if (mounted) {
-          await Supabase.instance.client.auth.signOut();
-        }
-        if (mounted) {
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (_) => const GirisEkrani()),
-            (_) => false,
-          );
-        }
-      }
+          backgroundColor: context.successColor,
+          behavior: SnackBarBehavior.floating,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdBorder),
+          margin: const EdgeInsets.all(AppSpacing.lg),
+        ),
+      );
+
+      await Future.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+
+      await Supabase.instance.client.auth.signOut();
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const GirisEkrani()),
+        (_) => false,
+      );
     } catch (e, st) {
       AppLogger.error('SifreSifirla', 'Şifre güncelleme hatası', e, st);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.error_outline, color: Colors.white),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Şifre güncellenemedi. Lütfen tekrar deneyin.',
-                    style: AppFonts.nunito(color: Colors.white, fontSize: 14),
-                  ),
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline_rounded, color: Colors.white),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  AppFailure.fromException(e).message,
+                  style: AppFonts.nunito(color: Colors.white, fontSize: 14),
                 ),
-              ],
-            ),
-            backgroundColor: const Color(0xFFEF5350),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            margin: const EdgeInsets.all(16),
+              ),
+            ],
           ),
-        );
-      }
+          backgroundColor: context.dangerColor,
+          behavior: SnackBarBehavior.floating,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdBorder),
+          margin: const EdgeInsets.all(AppSpacing.lg),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }
@@ -94,230 +102,158 @@ class _SifreSifirlamaEkraniState extends State<SifreSifirlamaEkrani> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.scaffoldBackgroundColor,
-      body: Stack(
-        children: [
-          // Arka plan gradyanları
-          Positioned(
-            top: -100,
-            right: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    context.secondaryColor.withValues(alpha: 0.10),
-                    Colors.transparent,
-                  ],
-                ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.lg,
               ),
-            ),
-          ),
-          Positioned(
-            bottom: -150,
-            left: -100,
-            child: Container(
-              width: 350,
-              height: 350,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    context.primaryColor.withValues(alpha: 0.07),
-                    Colors.transparent,
-                  ],
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - AppSpacing.xxl,
                 ),
-              ),
-            ),
-          ),
-
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
                 child: Form(
                   key: _formKey,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // İkon
                       Center(
                         child: Container(
-                          width: 80,
-                          height: 80,
+                          width: 72,
+                          height: 72,
                           decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: context.secondaryColor.withValues(alpha: 0.12),
+                            borderRadius: AppRadius.xlBorder,
+                            color: context.surfaceElevatedColor,
+                            border: Border.all(
+                              color: context.surfaceBorderColor,
+                              width: AppColors.hairlineBorderWidth,
+                            ),
                           ),
                           child: Icon(
                             Icons.lock_reset_rounded,
                             color: context.secondaryColor,
-                            size: 40,
+                            size: 34,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: AppSpacing.xl),
+                      Text(
+                        'YENİ ŞİFRE',
+                        textAlign: TextAlign.center,
+                        style: AppFonts.barlowCondensed(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 3,
+                          color: context.textColor,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Hesabınız için yeni bir şifre belirleyin.',
+                        textAlign: TextAlign.center,
+                        style: AppFonts.nunito(
+                          fontSize: 14,
+                          color: context.mutedTextColor,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
 
-                      // Başlık
-                      Center(
-                        child: Text(
-                          'YENİ ŞİFRE',
-                          style: AppFonts.barlowCondensed(
-                            fontSize: 32,
-                            letterSpacing: 6,
-                            color: context.textColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Center(
-                        child: Text(
-                          'Hesabınız için yeni bir şifre belirleyin.',
-                          style: AppFonts.nunito(
-                            fontSize: 13,
-                            color: context.textColor54,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      const SizedBox(height: 36),
-
-                      // Yeni Şifre
-                      TextFormField(
-                        controller: _sifreKontrolcu,
-                        obscureText: !_sifreGoster,
-                        style: AppFonts.nunito(color: context.textColor),
-                        decoration: _inputDekorasyonu(
-                          label: 'Yeni Şifre',
-                          ikon: Icons.lock_outline_rounded,
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _sifreGoster
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              color: context.textColor54,
-                            ),
-                            onPressed: () =>
-                                setState(() => _sifreGoster = !_sifreGoster),
-                          ),
-                        ),
-                        validator: (v) => InputValidator.validatePassword(v),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Şifre Tekrar
-                      TextFormField(
-                        controller: _sifreTekrarKontrolcu,
-                        obscureText: !_sifreTekrarGoster,
-                        style: AppFonts.nunito(color: context.textColor),
-                        decoration: _inputDekorasyonu(
-                          label: 'Şifre Tekrar',
-                          ikon: Icons.lock_outline_rounded,
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _sifreTekrarGoster
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              color: context.textColor54,
-                            ),
-                            onPressed: () => setState(
-                                () => _sifreTekrarGoster = !_sifreTekrarGoster),
-                          ),
-                        ),
-                        validator: (v) {
-                          if (v == null || v.isEmpty) {
-                            return 'Şifrenizi tekrar girin.';
-                          }
-                          if (v != _sifreKontrolcu.text) {
-                            return 'Şifreler eşleşmiyor.';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Güncelle Butonu
-                      GestureDetector(
-                        onTap: _yukleniyor ? null : _sifreyiGuncelle,
-                        child: Container(
-                          height: 54,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
-                            color: context.primaryColor,
-                            boxShadow: [
-                              BoxShadow(
-                                color: context.primaryColor
-                                    .withValues(alpha: 0.25),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
+                      AppCard(
+                        radius: AppRadius.xl,
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppTextField(
+                              controller: _sifreKontrolcu,
+                              focusNode: _sifreFocusNode,
+                              label: 'Yeni Şifre',
+                              obscureText: !_sifreGoster,
+                              textInputAction: TextInputAction.next,
+                              fillColor: context.surfaceElevatedColor,
+                              prefixIcon: Icon(
+                                Icons.lock_outline_rounded,
+                                color: context.secondaryColor,
+                                size: 20,
                               ),
-                            ],
-                          ),
-                          child: Center(
-                            child: _yukleniyor
-                                ? SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      valueColor:
-                                          AlwaysStoppedAnimation<Color>(
-                                              context.onPrimaryColor),
-                                    ),
-                                  )
-                                : Text(
-                                    'ŞİFREYİ GÜNCELLE',
-                                    style: AppFonts.nunito(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: context.onPrimaryColor,
-                                      letterSpacing: 1,
-                                    ),
-                                  ),
-                          ),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _sifreGoster
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: context.mutedTextColor,
+                                  size: 20,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _sifreGoster = !_sifreGoster),
+                              ),
+                              onFieldSubmitted: (_) {
+                                FocusScope.of(context)
+                                    .requestFocus(_sifreTekrarFocusNode);
+                              },
+                              validator: (v) =>
+                                  InputValidator.validatePassword(v),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            AppTextField(
+                              controller: _sifreTekrarKontrolcu,
+                              focusNode: _sifreTekrarFocusNode,
+                              label: 'Şifre Tekrar',
+                              obscureText: !_sifreTekrarGoster,
+                              textInputAction: TextInputAction.done,
+                              fillColor: context.surfaceElevatedColor,
+                              prefixIcon: Icon(
+                                Icons.lock_outline_rounded,
+                                color: context.secondaryColor,
+                                size: 20,
+                              ),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _sifreTekrarGoster
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: context.mutedTextColor,
+                                  size: 20,
+                                ),
+                                onPressed: () => setState(
+                                  () => _sifreTekrarGoster =
+                                      !_sifreTekrarGoster,
+                                ),
+                              ),
+                              onFieldSubmitted: (_) {
+                                if (!_yukleniyor) _sifreyiGuncelle();
+                              },
+                              validator: (v) {
+                                if (v == null || v.isEmpty) {
+                                  return 'Şifrenizi tekrar girin.';
+                                }
+                                if (v != _sifreKontrolcu.text) {
+                                  return 'Şifreler eşleşmiyor.';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.xl),
+                            AppButton(
+                              label: 'ŞİFREYİ GÜNCELLE',
+                              isLoading: _yukleniyor,
+                              isFullWidth: true,
+                              onPressed: _yukleniyor ? null : _sifreyiGuncelle,
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  InputDecoration _inputDekorasyonu({
-    required String label,
-    required IconData ikon,
-    Widget? suffixIcon,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: AppFonts.nunito(color: context.textColor38, fontSize: 14),
-      prefixIcon: Icon(ikon, color: context.secondaryColor, size: 20),
-      suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: context.cardColor,
-      contentPadding: const EdgeInsets.symmetric(vertical: 18),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: context.textColor10),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: context.secondaryColor, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFEF5350)),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFEF5350), width: 1.5),
+            );
+          },
+        ),
       ),
     );
   }

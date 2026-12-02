@@ -59,6 +59,9 @@ class DatabaseService {
       onListen: () {
         getUserProfile(uid).then((profile) {
           if (!controller.isClosed) controller.add(profile);
+        }).catchError((Object e, StackTrace st) {
+          AppLogger.error('DB', 'Profil akışı başlangıç okuma hatası ($uid)', e, st);
+          if (!controller.isClosed) controller.add(null);
         });
 
         subRealtime = _supabase
@@ -76,13 +79,18 @@ class DatabaseService {
         subLocal = _changeNotifier.stream.listen((_) {
           getUserProfile(uid).then((profile) {
             if (!controller.isClosed) controller.add(profile);
+          }).catchError((Object e, StackTrace st) {
+            AppLogger.error('DB', 'Profil akışı yerel yenileme hatası ($uid)', e, st);
           });
         });
       },
-      onCancel: () {
-        subRealtime?.cancel();
-        subLocal?.cancel();
-      }
+      onCancel: () async {
+        await subRealtime?.cancel();
+        await subLocal?.cancel();
+        if (!controller.isClosed) {
+          await controller.close();
+        }
+      },
     );
 
     return controller.stream;
@@ -258,6 +266,9 @@ class DatabaseService {
       onListen: () {
         getKiloGecmisi(uid).then((history) {
           if (!controller.isClosed) controller.add(history);
+        }).catchError((Object e, StackTrace st) {
+          AppLogger.error('DB', 'Kilo geçmişi akışı başlangıç okuma hatası', e, st);
+          if (!controller.isClosed) controller.add(const []);
         });
 
         subRealtime = _supabase
@@ -280,13 +291,18 @@ class DatabaseService {
         subLocal = _changeNotifier.stream.listen((_) {
           getKiloGecmisi(uid).then((history) {
             if (!controller.isClosed) controller.add(history);
+          }).catchError((Object e, StackTrace st) {
+            AppLogger.error('DB', 'Kilo geçmişi akışı yerel yenileme hatası', e, st);
           });
         });
       },
-      onCancel: () {
-        subRealtime?.cancel();
-        subLocal?.cancel();
-      }
+      onCancel: () async {
+        await subRealtime?.cancel();
+        await subLocal?.cancel();
+        if (!controller.isClosed) {
+          await controller.close();
+        }
+      },
     );
 
     return controller.stream;
@@ -573,6 +589,9 @@ class DatabaseService {
       onListen: () {
         getLastExerciseLog(uid, hareketAdi).then((log) {
           if (!controller.isClosed) controller.add(log);
+        }).catchError((Object e, StackTrace st) {
+          AppLogger.error('DB', 'Son egzersiz log akışı başlangıç okuma hatası', e, st);
+          if (!controller.isClosed) controller.add(null);
         });
 
         subRealtime = _supabase
@@ -599,13 +618,18 @@ class DatabaseService {
         subLocal = _changeNotifier.stream.listen((_) {
           getLastExerciseLog(uid, hareketAdi).then((log) {
             if (!controller.isClosed) controller.add(log);
+          }).catchError((Object e, StackTrace st) {
+            AppLogger.error('DB', 'Son egzersiz log akışı yerel yenileme hatası', e, st);
           });
         });
       },
-      onCancel: () {
-        subRealtime?.cancel();
-        subLocal?.cancel();
-      }
+      onCancel: () async {
+        await subRealtime?.cancel();
+        await subLocal?.cancel();
+        if (!controller.isClosed) {
+          await controller.close();
+        }
+      },
     );
 
     return controller.stream;
@@ -633,6 +657,9 @@ class DatabaseService {
           if (!controller.isClosed) {
             controller.add(logs);
           }
+        }).catchError((Object e, StackTrace st) {
+          AppLogger.error('DB', 'Günlük egzersiz log akışı başlangıç okuma hatası', e, st);
+          if (!controller.isClosed) controller.add(const []);
         });
 
         subRealtime = _supabase
@@ -655,13 +682,18 @@ class DatabaseService {
             if (!controller.isClosed) {
               controller.add(logs);
             }
+          }).catchError((Object e, StackTrace st) {
+            AppLogger.error('DB', 'Günlük egzersiz log akışı yerel yenileme hatası', e, st);
           });
         });
       },
-      onCancel: () {
-        subRealtime?.cancel();
-        subLocal?.cancel();
-      }
+      onCancel: () async {
+        await subRealtime?.cancel();
+        await subLocal?.cancel();
+        if (!controller.isClosed) {
+          await controller.close();
+        }
+      },
     );
 
     return controller.stream;
@@ -679,6 +711,9 @@ class DatabaseService {
           if (!controller.isClosed) {
             controller.add(list);
           }
+        }).catchError((Object e, StackTrace st) {
+          AppLogger.error('DB', 'Tüm egzersiz log akışı başlangıç okuma hatası', e, st);
+          if (!controller.isClosed) controller.add(const []);
         });
 
         subRealtime = _supabase
@@ -700,13 +735,18 @@ class DatabaseService {
             if (!controller.isClosed) {
               controller.add(list);
             }
+          }).catchError((Object e, StackTrace st) {
+            AppLogger.error('DB', 'Tüm egzersiz log akışı yerel yenileme hatası', e, st);
           });
         });
       },
-      onCancel: () {
-        subRealtime?.cancel();
-        subLocal?.cancel();
-      }
+      onCancel: () async {
+        await subRealtime?.cancel();
+        await subLocal?.cancel();
+        if (!controller.isClosed) {
+          await controller.close();
+        }
+      },
     );
 
     return controller.stream;

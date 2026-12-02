@@ -1,8 +1,11 @@
-import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../core/theme/app_theme.dart';
+import 'package:astralift/core/errors/result.dart';
 import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/database_service.dart';
 import '../../core/services/notification_service.dart';
@@ -18,19 +21,22 @@ class ProfilTamamlamaEkrani extends StatefulWidget {
   State<ProfilTamamlamaEkrani> createState() => _ProfilTamamlamaEkraniState();
 }
 
-class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with ScreenLogger {
+class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani>
+    with ScreenLogger {
   @override
   String get screenTag => 'ProfilTamamlama';
 
   final _formKey = GlobalKey<FormState>();
   final _boyKontrolcu = TextEditingController();
   final _kiloKontrolcu = TextEditingController();
+  final _boyFocusNode = FocusNode();
+  final _kiloFocusNode = FocusNode();
   final _dbService = DatabaseService();
   String? _photoUrl;
 
   bool _yukleniyor = false;
 
-  final List<String> _gunler = [
+  final List<String> _gunler = const [
     'Pazartesi',
     'Salı',
     'Çarşamba',
@@ -40,7 +46,7 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
     'Pazar',
   ];
 
-  final List<String> _kasGruplari = [
+  final List<String> _kasGruplari = const [
     'Göğüs',
     'Sırt',
     'Bacak',
@@ -51,7 +57,6 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
     'Kardiyo',
   ];
 
-  // Default workout plan configuration (3-day split example)
   late final Map<String, bool> _aktifGunler = {
     'Pazartesi': true,
     'Salı': false,
@@ -72,12 +77,15 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
     'Pazar': [],
   };
 
-  int get _aktifGunSayisi => _aktifGunler.values.where((active) => active).length;
+  int get _aktifGunSayisi =>
+      _aktifGunler.values.where((active) => active).length;
 
   @override
   void dispose() {
     _boyKontrolcu.dispose();
     _kiloKontrolcu.dispose();
+    _boyFocusNode.dispose();
+    _kiloFocusNode.dispose();
     super.dispose();
   }
 
@@ -91,7 +99,7 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
             'Lütfen en az 1 antrenman günü seçin.',
             style: AppFonts.nunito(color: Colors.white),
           ),
-          backgroundColor: const Color(0xFFEF5350),
+          backgroundColor: context.dangerColor,
         ),
       );
       return;
@@ -106,7 +114,7 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
         final kilo = double.parse(_kiloKontrolcu.text.replaceAll(',', '.'));
 
         final programToSave = <String, List<String>>{};
-        for (var gun in _gunler) {
+        for (final gun in _gunler) {
           if (_aktifGunler[gun] == true) {
             programToSave[gun] = _seciliKasGruplari[gun] ?? [];
           } else {
@@ -136,37 +144,39 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
           displayName: user.displayName,
           photoUrl: _photoUrl,
         );
+        if (!mounted) return;
 
         try {
           await NotificationService().requestPermissions();
           await NotificationService().refreshWorkoutNotifications(updatedProfile);
-          // 3 saniye sonra anlık test bildirimi gönder
           Future.delayed(const Duration(seconds: 3), () {
             NotificationService().showInstantTestNotification();
           });
         } catch (notifErr) {
-          AppLogger.warn('ProfilTamamlama', 'Bildirim kurulum hatası', notifErr);
-        }
-
-        if (mounted) {
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (context) => const AnaEkran()),
-            (route) => false,
+          AppLogger.warn(
+            'ProfilTamamlama',
+            'Bildirim kurulum hatası',
+            notifErr,
           );
         }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Profil kaydedilirken bir hata oluştu. Bilgilerinizi kontrol edin.',
-              style: AppFonts.nunito(color: Colors.white),
-            ),
-            backgroundColor: const Color(0xFFEF5350),
-          ),
+
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (context) => const AnaEkran()),
+          (route) => false,
         );
       }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppFailure.fromException(e).message,
+            style: AppFonts.nunito(color: Colors.white),
+          ),
+          backgroundColor: context.dangerColor,
+        ),
+      );
     } finally {
       if (mounted) setState(() => _yukleniyor = false);
     }
@@ -177,304 +187,237 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
     final user = AuthService().currentUser;
     return Scaffold(
       backgroundColor: context.scaffoldBackgroundColor,
-      body: Stack(
-        children: [
-          // Arka plan neon mor gradyanı
-          Positioned(
-            top: -100,
-            right: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    context.primaryColor.withValues(alpha: 0.1),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.lg,
           ),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'ARENAYA ADIM AT',
+                  style: AppFonts.barlowCondensed(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2,
+                    color: context.textColor,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Rütbeni ve gücünü belirlemek için profil bilgilerini doldur.',
+                  style: AppFonts.nunito(
+                    fontSize: 14,
+                    color: context.mutedTextColor,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
 
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                // Profil fotografi alani
+                Center(
+                  child: Stack(
                     children: [
-                      // Başlık
-                      Text(
-                        'ARENAYA ADIM AT',
-                        style: AppFonts.barlowCondensed(
-                          fontSize: 38,
-                          letterSpacing: 4,
-                          color: context.textColor,
+                      Container(
+                        width: 96,
+                        height: 96,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: context.cardColor,
+                          border: Border.all(
+                            color: context.secondaryColor.withValues(alpha: 0.45),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: ClipOval(
+                            child: _buildAvatarImage(
+                              _photoUrl,
+                              user?.displayName ?? 'Sporcu',
+                              context,
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Rütbeni ve gücünü belirlemek için profil bilgilerini doldur.',
-                        style: AppFonts.nunito(
-                          fontSize: 14,
-                          color: context.textColor54,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // --- PROFİL FOTOĞRAFI ALANI ---
-                      Center(
-                        child: Stack(
-                          children: [
-                            Container(
-                              width: 100,
-                              height: 100,
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Material(
+                          color: context.secondaryColor,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: _profilResmiSec,
+                            child: Container(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  colors: [context.secondaryColor, context.primaryColor],
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: context.secondaryColor.withValues(alpha: 0.25),
-                                    blurRadius: 16,
-                                  ),
-                                ],
-                              ),
-                              child: Container(
-                                margin: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: context.cardColor,
-                                ),
-                                child: ClipOval(
-                                  child: _buildAvatarImage(_photoUrl, user?.displayName ?? 'Sporcu', context),
+                                border: Border.all(
+                                  color: context.scaffoldBackgroundColor,
+                                  width: 2,
                                 ),
                               ),
-                            ),
-                            Positioned(
-                              bottom: 0,
-                              right: 0,
-                              child: GestureDetector(
-                                onTap: _profilResmiSec,
-                                child: Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(
-                                    color: context.secondaryColor,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: context.scaffoldBackgroundColor, width: 2),
-                                  ),
-                                  child: const Icon(
-                                    Icons.add_a_photo_rounded,
-                                    color: Colors.white,
-                                    size: 16,
-                                  ),
-                                ),
+                              child: Icon(
+                                Icons.add_a_photo_rounded,
+                                color: context.scaffoldBackgroundColor,
+                                size: 15,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Boy ve Kilo Girişi (Yan yana)
-                      Row(
-                        children: [
-                          // Boy
-                          Expanded(
-                            child: TextFormField(
-                              controller: _boyKontrolcu,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                              style: AppFonts.nunito(color: context.textColor),
-                              decoration: _inputDekorasyonu(
-                                label: 'Boy (cm)',
-                                ikon: Icons.height_rounded,
-                              ),
-                              validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
-                                  return 'Gerekli.';
-                                }
-                                final boyVal = double.tryParse(value.replaceAll(',', '.'));
-                                if (boyVal == null || boyVal < 100 || boyVal > 250) {
-                                  return 'Geçersiz boy.';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          // Kilo
-                          Expanded(
-                            child: TextFormField(
-                              controller: _kiloKontrolcu,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                              style: AppFonts.nunito(color: context.textColor),
-                              decoration: _inputDekorasyonu(
-                                label: 'Kilo (kg)',
-                                ikon: Icons.monitor_weight_outlined,
-                              ),
-                              validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
-                                  return 'Gerekli.';
-                                }
-                                final kiloVal = double.tryParse(value.replaceAll(',', '.'));
-                                if (kiloVal == null || kiloVal < 30 || kiloVal > 350) {
-                                  return 'Geçersiz kilo.';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Haftalık Program Seçimi Başlığı
-                      Text(
-                        'HAFTALIK ANTRENMAN PROGRAMIN',
-                        style: AppFonts.nunito(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: context.primaryColor,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Antrenman günlerini aktif et ve çalışacağın kas gruplarını seç.',
-                        style: AppFonts.nunito(
-                          fontSize: 12,
-                          color: context.textColor38,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Günlük Program Seçim Kartları (1'den 7 güne serbest seçim)
-                      ..._gunler.map((gun) => _gunlukProgramKarti(gun)),
-
-                      const SizedBox(height: 24),
-
-                      // Haftalık Toplam Spor Günü
-                      Container(
-                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          color: context.cardColor,
-                          border: Border.all(color: context.textColor10),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Haftalık Toplam Spor Günü:',
-                              style: AppFonts.nunito(
-                                fontSize: 13,
-                                color: context.textColor70,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              '$_aktifGunSayisi Gün',
-                              style: AppFonts.barlowCondensed(
-                                fontSize: 22,
-                                color: context.secondaryColor,
-                                letterSpacing: 1.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 36),
-
-                      // Kaydet ve Başla Butonu
-                      GestureDetector(
-                        onTap: _yukleniyor ? null : _kaydet,
-                        child: Container(
-                          height: 56,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            color: context.primaryColor,
-                            boxShadow: [
-                              BoxShadow(
-                                color: context.primaryColor.withValues(
-                                  alpha: 0.25,
-                                ),
-                                blurRadius: 16,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Center(
-                            child: _yukleniyor
-                                ? SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        context.onPrimaryColor,
-                                      ),
-                                    ),
-                                  )
-                                : Text(
-                                    'KAYDET VE BAŞLA',
-                                    style: AppFonts.nunito(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.bold,
-                                      color: context.onPrimaryColor,
-                                      letterSpacing: 1,
-                                    ),
-                                  ),
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
+                const SizedBox(height: AppSpacing.xl),
+
+                const AppSectionHeader(
+                  title: 'FİZİKSEL BİLGİLER',
+                  isUppercase: true,
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                AppCard(
+                  radius: AppRadius.xl,
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: AppTextField(
+                          controller: _boyKontrolcu,
+                          focusNode: _boyFocusNode,
+                          label: 'Boy (cm)',
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          textInputAction: TextInputAction.next,
+                          fillColor: context.surfaceElevatedColor,
+                          focusedBorderColor: context.primaryColor,
+                          prefixIcon: Icon(
+                            Icons.height_rounded,
+                            color: context.primaryColor,
+                            size: 20,
+                          ),
+                          onFieldSubmitted: (_) {
+                            FocusScope.of(context).requestFocus(_kiloFocusNode);
+                          },
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Gerekli.';
+                            }
+                            final boyVal = double.tryParse(
+                              value.replaceAll(',', '.'),
+                            );
+                            if (boyVal == null ||
+                                boyVal < 100 ||
+                                boyVal > 250) {
+                              return 'Geçersiz boy.';
+                            }
+                            return null;
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: AppTextField(
+                          controller: _kiloKontrolcu,
+                          focusNode: _kiloFocusNode,
+                          label: 'Kilo (kg)',
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          textInputAction: TextInputAction.done,
+                          fillColor: context.surfaceElevatedColor,
+                          focusedBorderColor: context.primaryColor,
+                          prefixIcon: Icon(
+                            Icons.monitor_weight_outlined,
+                            color: context.primaryColor,
+                            size: 20,
+                          ),
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Gerekli.';
+                            }
+                            final kiloVal = double.tryParse(
+                              value.replaceAll(',', '.'),
+                            );
+                            if (kiloVal == null ||
+                                kiloVal < 30 ||
+                                kiloVal > 350) {
+                              return 'Geçersiz kilo.';
+                            }
+                            return null;
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+
+                const AppSectionHeader(
+                  title: 'HAFTALIK ANTRENMAN PROGRAMIN',
+                  subtitle:
+                      'Antrenman günlerini aktif et ve çalışacağın kas gruplarını seç.',
+                  isUppercase: true,
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                ..._gunler.map((gun) => _gunlukProgramKarti(gun)),
+                const SizedBox(height: AppSpacing.sm),
+
+                AppCard(
+                  radius: AppRadius.lg,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: AppSpacing.md,
+                    horizontal: AppSpacing.lg,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Haftalık Toplam Spor Günü',
+                          style: AppFonts.nunito(
+                            fontSize: 14,
+                            color: context.textColor70,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '$_aktifGunSayisi Gün',
+                        style: AppFonts.barlowCondensed(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: context.secondaryColor,
+                          letterSpacing: 1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+
+                AppButton(
+                  label: 'KAYDET VE BAŞLA',
+                  isLoading: _yukleniyor,
+                  isFullWidth: true,
+                  onPressed: _yukleniyor ? null : _kaydet,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+              ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  InputDecoration _inputDekorasyonu({
-    required String label,
-    required IconData ikon,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: AppFonts.nunito(color: context.textColor38, fontSize: 14),
-      prefixIcon: Icon(ikon, color: context.primaryColor, size: 20),
-      filled: true,
-      fillColor: context.cardColor,
-      contentPadding: const EdgeInsets.symmetric(vertical: 18),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: context.textColor10),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: context.primaryColor, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFEF5350)),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFEF5350), width: 1.5),
+        ),
       ),
     );
   }
@@ -483,158 +426,154 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
     final aktif = _aktifGunler[gun] ?? false;
     final seciliKaslar = _seciliKasGruplari[gun] ?? [];
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: aktif ? context.primaryColor.withValues(alpha: 0.15) : context.cardColor,
-        border: Border.all(
-          color: aktif ? context.primaryColor : context.textColor10,
-          width: aktif ? 1.5 : 1.0,
-        ),
-        boxShadow: aktif
-            ? [
-                BoxShadow(
-                  color: context.primaryColor.withValues(alpha: 0.15),
-                  blurRadius: 10,
-                  spreadRadius: 1,
-                )
-              ]
-            : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    aktif ? Icons.fitness_center_rounded : Icons.bedtime_rounded,
-                    color: aktif ? context.secondaryColor : context.textColor30,
-                    size: 20,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: AppCard(
+        radius: AppRadius.lg,
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        backgroundColor: aktif
+            ? context.primaryColor.withValues(alpha: 0.08)
+            : context.cardColor,
+        borderColor: aktif
+            ? context.primaryColor.withValues(alpha: 0.55)
+            : context.surfaceBorderColor,
+        borderWidth: aktif ? 1.5 : AppColors.hairlineBorderWidth,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: aktif
+                        ? context.secondaryColor
+                        : context.mutedTextColor.withValues(alpha: 0.4),
                   ),
-                  const SizedBox(width: 12),
-                  Text(
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
                     gun.toUpperCase(),
                     style: AppFonts.barlowCondensed(
-                      fontSize: 20,
-                      letterSpacing: 1.5,
-                      color: aktif ? context.textColor : context.textColor54,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                      color: aktif
+                          ? context.textColor
+                          : context.mutedTextColor,
                     ),
                   ),
-                ],
-              ),
-              Row(
-                children: [
-                  Text(
-                    aktif ? 'ANTRENMAN' : 'DİNLENME',
-                    style: AppFonts.nunito(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: aktif ? context.secondaryColor : context.textColor30,
-                      letterSpacing: 1,
-                    ),
+                ),
+                Text(
+                  aktif ? 'ANTRENMAN' : 'DİNLENME',
+                  style: AppFonts.nunito(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: aktif
+                        ? context.secondaryColor
+                        : context.mutedTextColor,
+                    letterSpacing: 1,
                   ),
-                  const SizedBox(width: 8),
-                  Switch(
-                    value: aktif,
-                    onChanged: (val) {
-                      setState(() {
-                        _aktifGunler[gun] = val;
-                        if (!val) {
-                          _seciliKasGruplari[gun] = [];
-                        } else {
-                          if (_seciliKasGruplari[gun] == null || _seciliKasGruplari[gun]!.isEmpty) {
-                            _seciliKasGruplari[gun] = ['Göğüs'];
-                          }
-                        }
-                      });
-                    },
-                    activeThumbColor: context.primaryColor,
-                    activeTrackColor: context.primaryColor.withValues(alpha: 0.3),
-                    inactiveThumbColor: Colors.grey[700],
-                    inactiveTrackColor: context.textColor10,
-                  ),
-                ],
-              ),
-            ],
-          ),
-          if (aktif) ...[
-            const SizedBox(height: 12),
-            Divider(color: context.textColor10, height: 1),
-            const SizedBox(height: 12),
-            Text(
-              'ÇALIŞILACAK BÖLGELERİ SEÇİN:',
-              style: AppFonts.nunito(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: context.textColor38,
-                letterSpacing: 1,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _kasGruplari.map((kas) {
-                final secili = seciliKaslar.contains(kas);
-                return GestureDetector(
-                  onTap: () {
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Switch(
+                  value: aktif,
+                  onChanged: (val) {
                     setState(() {
-                      if (secili) {
-                        _seciliKasGruplari[gun]!.remove(kas);
-                      } else {
-                        _seciliKasGruplari[gun]!.add(kas);
+                      _aktifGunler[gun] = val;
+                      if (!val) {
+                        _seciliKasGruplari[gun] = [];
+                      } else if (_seciliKasGruplari[gun] == null ||
+                          _seciliKasGruplari[gun]!.isEmpty) {
+                        _seciliKasGruplari[gun] = ['Göğüs'];
                       }
                     });
                   },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      color: secili
-                          ? context.secondaryColor.withValues(alpha: 0.2)
-                          : context.cardColor,
-                      border: Border.all(
-                        color: secili ? context.secondaryColor : context.textColor10,
-                        width: 1,
-                      ),
-                      boxShadow: secili
-                          ? [
-                              BoxShadow(
-                                color: context.secondaryColor.withValues(alpha: 0.1),
-                                blurRadius: 6,
-                              )
-                            ]
-                          : null,
-                    ),
-                    child: Text(
-                      kas,
-                      style: AppFonts.nunito(
-                        fontSize: 12,
-                        fontWeight: secili ? FontWeight.bold : FontWeight.normal,
-                        color: secili ? context.secondaryColor : context.textColor70,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
+                  activeThumbColor: context.primaryColor,
+                  activeTrackColor: context.primaryColor.withValues(alpha: 0.3),
+                  inactiveThumbColor: context.mutedTextColor,
+                  inactiveTrackColor: context.surfaceElevatedColor,
+                ),
+              ],
             ),
+            if (aktif) ...[
+              const SizedBox(height: AppSpacing.md),
+              Divider(color: context.dividerColor, height: 1),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'ÇALIŞILACAK BÖLGELER',
+                style: AppFonts.nunito(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: context.mutedTextColor,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: _kasGruplari.map((kas) {
+                  final secili = seciliKaslar.contains(kas);
+                  return Material(
+                    color: Colors.transparent,
+                    borderRadius: AppRadius.pillBorder,
+                    child: InkWell(
+                      borderRadius: AppRadius.pillBorder,
+                      onTap: () {
+                        setState(() {
+                          if (secili) {
+                            _seciliKasGruplari[gun]!.remove(kas);
+                          } else {
+                            _seciliKasGruplari[gun]!.add(kas);
+                          }
+                        });
+                      },
+                      child: AnimatedContainer(
+                        duration: AppDurations.fast,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.sm,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: AppRadius.pillBorder,
+                          color: secili
+                              ? context.secondaryColor.withValues(alpha: 0.16)
+                              : context.surfaceElevatedColor,
+                          border: Border.all(
+                            color: secili
+                                ? context.secondaryColor
+                                : context.surfaceBorderColor,
+                            width: AppColors.hairlineBorderWidth,
+                          ),
+                        ),
+                        child: Text(
+                          kas,
+                          style: AppFonts.nunito(
+                            fontSize: 12,
+                            fontWeight:
+                                secili ? FontWeight.w700 : FontWeight.w500,
+                            color: secili
+                                ? context.secondaryColor
+                                : context.textColor70,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
-  final List<String> _predefinedAvatars = [
+  final List<String> _predefinedAvatars = const [
     'https://api.dicebear.com/7.x/pixel-art/png?seed=Felix',
     'https://api.dicebear.com/7.x/pixel-art/png?seed=Aneka',
     'https://api.dicebear.com/7.x/pixel-art/png?seed=Loki',
@@ -652,77 +591,86 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
         maxHeight: 150,
         imageQuality: 75,
       );
+      if (!mounted) return;
       if (image != null) {
         final bytes = await image.readAsBytes();
+        if (!mounted) return;
         setState(() {
           _photoUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
         });
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Fotoğraf seçilirken hata oluştu: $e')),
-        );
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppFailure.fromException(e).message),
+          backgroundColor: context.dangerColor,
+        ),
+      );
     }
   }
 
   void _avatarGridGoster() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF111111),
+      backgroundColor: context.cardColor,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'BİR AVATAR SEÇİN',
-              style: AppFonts.barlowCondensed(
-                fontSize: 22,
-                color: Colors.white,
-                letterSpacing: 2,
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 180,
-              child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'BİR AVATAR SEÇİN',
+                style: AppFonts.barlowCondensed(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: context.textColor,
+                  letterSpacing: 1.5,
                 ),
-                itemCount: _predefinedAvatars.length,
-                itemBuilder: (context, idx) {
-                  final av = _predefinedAvatars[idx];
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _photoUrl = av;
-                      });
-                      Navigator.pop(ctx);
-                    },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _photoUrl == av ? context.secondaryColor : Colors.transparent,
-                          width: 3,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              SizedBox(
+                height: 180,
+                child: GridView.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    crossAxisSpacing: AppSpacing.lg,
+                    mainAxisSpacing: AppSpacing.lg,
+                  ),
+                  itemCount: _predefinedAvatars.length,
+                  itemBuilder: (context, idx) {
+                    final av = _predefinedAvatars[idx];
+                    return GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _photoUrl = av;
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _photoUrl == av
+                                ? context.secondaryColor
+                                : context.surfaceBorderColor,
+                            width: _photoUrl == av ? 2.5 : 1,
+                          ),
+                        ),
+                        child: ClipOval(
+                          child: Image.network(av, fit: BoxFit.cover),
                         ),
                       ),
-                      child: ClipOval(
-                        child: Image.network(av, fit: BoxFit.cover),
-                      ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -731,25 +679,37 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
   void _profilResmiSec() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF111111),
+      backgroundColor: context.cardColor,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
       ),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined, color: Colors.white70),
-              title: Text('Galeriden Seç', style: AppFonts.nunito(color: Colors.white)),
+              leading: Icon(
+                Icons.photo_library_outlined,
+                color: context.textColor70,
+              ),
+              title: Text(
+                'Galeriden Seç',
+                style: AppFonts.nunito(color: context.textColor),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
                 _galeridenSec();
               },
             ),
             ListTile(
-              leading: const Icon(Icons.face_retouching_natural_outlined, color: Colors.white70),
-              title: Text('Hazır Avatar Seç', style: AppFonts.nunito(color: Colors.white)),
+              leading: Icon(
+                Icons.face_retouching_natural_outlined,
+                color: context.textColor70,
+              ),
+              title: Text(
+                'Hazır Avatar Seç',
+                style: AppFonts.nunito(color: context.textColor),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
                 _avatarGridGoster();
@@ -757,8 +717,14 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
             ),
             if (_photoUrl != null && _photoUrl!.isNotEmpty)
               ListTile(
-                leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                title: Text('Fotoğrafı Kaldır', style: AppFonts.nunito(color: Colors.redAccent)),
+                leading: Icon(
+                  Icons.delete_outline_rounded,
+                  color: context.dangerColor,
+                ),
+                title: Text(
+                  'Fotoğrafı Kaldır',
+                  style: AppFonts.nunito(color: context.dangerColor),
+                ),
                 onTap: () {
                   setState(() {
                     _photoUrl = null;
@@ -772,7 +738,11 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
     );
   }
 
-  Widget _buildAvatarImage(String? photoUrl, String adSoyad, BuildContext context) {
+  Widget _buildAvatarImage(
+    String? photoUrl,
+    String adSoyad,
+    BuildContext context,
+  ) {
     if (photoUrl != null && photoUrl.isNotEmpty) {
       if (photoUrl.startsWith('data:image') || !photoUrl.startsWith('http')) {
         try {
@@ -795,7 +765,8 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
           width: double.infinity,
           height: double.infinity,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => _fallbackAvatar(adSoyad, context),
+          errorBuilder: (context, error, stackTrace) =>
+              _fallbackAvatar(adSoyad, context),
         );
       }
     }
@@ -807,7 +778,7 @@ class _ProfilTamamlamaEkraniState extends State<ProfilTamamlamaEkrani> with Scre
       child: Text(
         adSoyad.isNotEmpty ? adSoyad[0].toUpperCase() : 'A',
         style: AppFonts.barlowCondensed(
-          fontSize: 44,
+          fontSize: 42,
           color: context.textColor,
         ),
       ),

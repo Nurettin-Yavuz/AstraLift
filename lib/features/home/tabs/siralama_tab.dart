@@ -1,20 +1,23 @@
-import 'package:flutter/material.dart';
 import 'dart:convert';
-import 'package:astralift/core/theme/app_fonts.dart';
-import '../../../core/services/auth_service.dart';
-import '../../../core/models/user_profile.dart';
-import '../../../core/services/database_service.dart';
-import '../../../core/services/rank_service.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/app_logger.dart';
-import '../../../core/utils/screen_logger.dart';
-import '../../../core/constants/exercise_library.dart';
-import '../widgets/pr_story_generator_screen.dart';
-import '../../premium/premium_paywall_screen.dart';
 
-// ─────────────────────────────────────────────────────────────
-// All exercises dynamically loaded from ExerciseLibrary
-// ─────────────────────────────────────────────────────────────
+import 'package:astralift/core/constants/exercise_library.dart';
+import 'package:astralift/core/errors/result.dart';
+import 'package:astralift/core/models/user_profile.dart';
+import 'package:astralift/core/services/auth_service.dart';
+import 'package:astralift/core/services/database_service.dart';
+import 'package:astralift/core/services/rank_service.dart';
+import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/utils/app_logger.dart';
+import 'package:astralift/core/utils/screen_logger.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../premium/premium_paywall_screen.dart';
+import '../widgets/pr_story_generator_screen.dart';
+
 List<Map<String, String>> get _tumHareketler {
   final list = <Map<String, String>>[];
   ExerciseLibrary.kasHareketleri.forEach((kas, hareketler) {
@@ -65,6 +68,7 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
   }
 
   void _refresh() {
+    HapticFeedback.lightImpact();
     AppLogger.action('SiralamaTab', 'Sıralama yenileniyor');
     setState(() {
       _prFuture = DatabaseService().getAllUsersPRRecords();
@@ -73,39 +77,61 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
 
   Color _kasRengi(String kas) {
     switch (kas) {
-      case 'Göğüs':   return const Color(0xFF42A5F5);
-      case 'Sırt':    return const Color(0xFFAB47BC);
-      case 'Bacak':   return const Color(0xFF66BB6A);
-      case 'Omuz':    return const Color(0xFFFFCA28);
-      case 'Biceps':  return const Color(0xFFFF7043);
-      case 'Triceps': return const Color(0xFF5C6BC0);
-      case 'Karın':   return const Color(0xFF26A69A);
-      case 'Kardiyo': return const Color(0xFFEC407A);
-      case 'Kalistenik': return const Color(0xFF78909C);
-      case 'Rütbe':   return const Color(0xFFE040FB);
-      default:        return const Color(0xFF42A5F5);
+      case 'Göğüs':
+        return const Color(0xFF42A5F5);
+      case 'Sırt':
+        return const Color(0xFFAB47BC);
+      case 'Bacak':
+        return const Color(0xFF66BB6A);
+      case 'Omuz':
+        return const Color(0xFFFFCA28);
+      case 'Biceps':
+        return const Color(0xFFFF7043);
+      case 'Triceps':
+        return const Color(0xFF5C6BC0);
+      case 'Karın':
+        return const Color(0xFF26A69A);
+      case 'Kardiyo':
+        return const Color(0xFFEC407A);
+      case 'Kalistenik':
+        return const Color(0xFF78909C);
+      case 'Rütbe':
+        return const Color(0xFFE040FB);
+      default:
+        return context.secondaryColor;
     }
   }
 
   IconData _kasIkonu(String kas) {
     switch (kas) {
-      case 'Göğüs':   return Icons.fitness_center_rounded;
-      case 'Sırt':    return Icons.sports_gymnastics_rounded;
-      case 'Bacak':   return Icons.directions_walk_rounded;
-      case 'Omuz':    return Icons.fitness_center_rounded;
+      case 'Göğüs':
+        return Icons.fitness_center_rounded;
+      case 'Sırt':
+        return Icons.sports_gymnastics_rounded;
+      case 'Bacak':
+        return Icons.directions_walk_rounded;
+      case 'Omuz':
+        return Icons.fitness_center_rounded;
       case 'Biceps':
-      case 'Triceps': return Icons.bolt_rounded;
-      case 'Karın':   return Icons.accessibility_new_rounded;
-      case 'Kardiyo': return Icons.directions_run_rounded;
-      case 'Kalistenik': return Icons.sports_gymnastics_rounded;
-      case 'Rütbe':   return Icons.emoji_events_rounded;
-      default:        return Icons.fitness_center_rounded;
+      case 'Triceps':
+        return Icons.bolt_rounded;
+      case 'Karın':
+        return Icons.accessibility_new_rounded;
+      case 'Kardiyo':
+        return Icons.directions_run_rounded;
+      case 'Kalistenik':
+        return Icons.sports_gymnastics_rounded;
+      case 'Rütbe':
+        return Icons.emoji_events_rounded;
+      default:
+        return Icons.fitness_center_rounded;
     }
   }
 
-  // Compute per-exercise leaderboard from all users' PR data (in memory)
   List<Map<String, dynamic>> _exerciseRanking(
-      List<Map<String, dynamic>> allUsers, String hareketAdi) {
+    List<Map<String, dynamic>> allUsers,
+    String hareketAdi,
+  ) {
     final result = <Map<String, dynamic>>[];
     for (final u in allUsers) {
       final prs = u['prRecords'] as Map<String, double>;
@@ -120,15 +146,15 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
         'isPremium': u['isPremium'] as bool? ?? false,
       });
     }
-    result.sort((a, b) =>
-        (b['maxKilo'] as double).compareTo(a['maxKilo'] as double));
+    result.sort(
+      (a, b) => (b['maxKilo'] as double).compareTo(a['maxKilo'] as double),
+    );
     return result;
   }
 
   String _kiloStr(double kilo) =>
       kilo == kilo.toInt() ? '${kilo.toInt()} kg' : '$kilo kg';
 
-  // User's rank in an exercise leaderboard (1-based), 0 = not in list
   int _benimSiram(List<Map<String, dynamic>> ranking) {
     for (int i = 0; i < ranking.length; i++) {
       if (ranking[i]['uid'] == _currentUid) return i + 1;
@@ -140,35 +166,47 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // ── HEADER ──
         _buildHeader(),
-
-        // ── KAS GRUBU FİLTRE ──
         _buildKasFilter(),
-
-        // ── YARIŞMA KARTLARI ──
         Expanded(
           child: FutureBuilder<List<Map<String, dynamic>>>(
             future: _prFuture,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return Center(
-                  child: CircularProgressIndicator(
-                    color: context.primaryColor,
-                    strokeWidth: 2,
-                  ),
+                return const AppLoadingView();
+              }
+
+              final error = snapshot.error;
+              if (snapshot.hasError && error != null) {
+                final failure = AppFailure.fromException(error);
+                return AppErrorState(
+                  title: 'Sıralama yüklenemedi',
+                  message: failure.message,
+                  onRetry: _refresh,
                 );
               }
 
               final allUsers = snapshot.data ?? [];
 
               if (_secilenKas == 'Rütbe') {
+                if (allUsers.isEmpty) {
+                  return AppEmptyState(
+                    icon: Icons.emoji_events_outlined,
+                    title: 'Henüz sporcu yok',
+                    subtitle: 'Sıralama verileri henüz oluşmadı.',
+                    actionLabel: 'Yenile',
+                    onAction: _refresh,
+                  );
+                }
+
                 final rankedUsers = List<Map<String, dynamic>>.from(allUsers);
                 rankedUsers.sort((a, b) {
                   final rankA = a['peakRank'] as String? ?? 'Bronze 1';
                   final rankB = b['peakRank'] as String? ?? 'Bronze 1';
-                  final idxA = RankService.ranks.indexWhere((r) => r['name'] == rankA);
-                  final idxB = RankService.ranks.indexWhere((r) => r['name'] == rankB);
+                  final idxA =
+                      RankService.ranks.indexWhere((r) => r['name'] == rankA);
+                  final idxB =
+                      RankService.ranks.indexWhere((r) => r['name'] == rankB);
                   if (idxB != idxA) {
                     return idxB.compareTo(idxA);
                   }
@@ -180,7 +218,11 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
                 return ListView.builder(
                   physics: const BouncingScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(
-                      16, 12, 16, MediaQuery.of(context).padding.bottom + 90),
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                    AppSpacing.lg,
+                    MediaQuery.of(context).padding.bottom + 96,
+                  ),
                   itemCount: rankedUsers.length,
                   itemBuilder: (ctx, i) {
                     final user = rankedUsers[i];
@@ -189,19 +231,16 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
                 );
               }
 
-              // Filter exercises by muscle group
               final filteredExercises = _secilenKas == 'Tümü'
                   ? _tumHareketler
                   : _tumHareketler
                       .where((e) => e['kas'] == _secilenKas)
                       .toList();
 
-              // Build competitions with at least 1 participant
               final competitions = <Map<String, dynamic>>[];
               for (final ex in filteredExercises) {
-                final ranking =
-                    _exerciseRanking(allUsers, ex['ad']!);
-                // Show all exercises; empty ones shown with a "join" CTA
+                final ad = ex['ad'] ?? '';
+                final ranking = _exerciseRanking(allUsers, ad);
                 competitions.add({
                   'hareket': ex,
                   'ranking': ranking,
@@ -209,22 +248,30 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
                 });
               }
 
-              // Sort: exercises with participants first
               competitions.sort((a, b) {
                 final aLen = (a['ranking'] as List).length;
                 final bLen = (b['ranking'] as List).length;
                 return bLen.compareTo(aLen);
               });
 
+              if (competitions.isEmpty) {
+                return const AppEmptyState(
+                  icon: Icons.leaderboard_outlined,
+                  title: 'Kategori boş',
+                  subtitle: 'Bu kategoride listelenecek hareket bulunamadı.',
+                );
+              }
+
               return ListView.builder(
                 physics: const BouncingScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
-                    16, 12, 16, MediaQuery.of(context).padding.bottom + 90),
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  MediaQuery.of(context).padding.bottom + 96,
+                ),
                 itemCount: competitions.length,
-                itemBuilder: (ctx, i) {
-                  final comp = competitions[i];
-                  return _buildYarismaKarti(comp);
-                },
+                itemBuilder: (ctx, i) => _buildYarismaKarti(competitions[i]),
               );
             },
           ),
@@ -233,21 +280,16 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
   Widget _buildHeader() {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
-          20, MediaQuery.of(context).padding.top + 16, 20, 16),
-      decoration: BoxDecoration(
-        color: context.cardColor,
-        border: Border(
-          bottom: BorderSide(
-            color: context.textColor10,
-            width: 1,
-          ),
-        ),
+        AppSpacing.lg,
+        MediaQuery.of(context).padding.top + AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.md,
       ),
+      color: context.cardColor,
       child: Row(
         children: [
           Expanded(
@@ -256,37 +298,46 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
               children: [
                 Text(
                   'SIRALAMALAR',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFonts.barlowCondensed(
-                    fontSize: 32,
+                    fontSize: 30,
                     color: context.textColor,
-                    letterSpacing: 2,
+                    letterSpacing: 1.8,
                   ),
                 ),
                 Text(
                   'Her egzersizde en iyisi kim?',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFonts.nunito(
                     fontSize: 12,
-                    color: context.textColor30,
+                    color: context.mutedTextColor,
                   ),
                 ),
               ],
             ),
           ),
-          GestureDetector(
-            onTap: _refresh,
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: context.textColor05,
-                border: Border.all(
-                    color: context.textColor10),
+          const SizedBox(width: AppSpacing.md),
+          Material(
+            color: context.surfaceElevatedColor,
+            shape: CircleBorder(
+              side: BorderSide(
+                color: context.surfaceBorderColor,
+                width: AppColors.hairlineBorderWidth,
               ),
-              child: Icon(
-                Icons.refresh_rounded,
-                color: context.textColor38,
-                size: 18,
+            ),
+            child: InkWell(
+              onTap: _refresh,
+              customBorder: const CircleBorder(),
+              child: SizedBox(
+                width: 38,
+                height: 38,
+                child: Icon(
+                  Icons.refresh_rounded,
+                  color: context.textColor,
+                  size: 18,
+                ),
               ),
             ),
           ),
@@ -295,48 +346,47 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
   Widget _buildKasFilter() {
     return Container(
-      color: context.cardColor,
-      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      decoration: BoxDecoration(
+        color: context.cardColor,
+        border: Border(
+          bottom: BorderSide(
+            color: context.surfaceBorderColor,
+            width: AppColors.hairlineBorderWidth,
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: SizedBox(
-        height: 48,
+        height: 36,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: AppSpacing.screenHorizontal,
           physics: const BouncingScrollPhysics(),
           itemCount: _kasGruplari.length,
           itemBuilder: (ctx, i) {
             final kas = _kasGruplari[i];
             final secili = kas == _secilenKas;
-            final renk = kas == 'Tümü'
-                ? context.primaryColor
-                : _kasRengi(kas);
+            final renk = kas == 'Tümü' ? context.primaryColor : _kasRengi(kas);
+
             return GestureDetector(
-              onTap: () => setState(() => _secilenKas = kas),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _secilenKas = kas);
+              },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.only(right: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                duration: AppDurations.fast,
+                curve: AppDurations.standardCurve,
+                margin: const EdgeInsets.only(right: AppSpacing.sm),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: secili
-                      ? renk
-                      : renk.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.mdBorder,
+                  color: secili ? renk : context.surfaceElevatedColor,
                   border: Border.all(
-                    color: secili
-                        ? renk
-                        : renk.withValues(alpha: 0.25),
+                    color: secili ? renk : context.surfaceBorderColor,
+                    width: AppColors.hairlineBorderWidth,
                   ),
-                  boxShadow: secili
-                      ? [
-                          BoxShadow(
-                            color: renk.withValues(alpha: 0.35),
-                            blurRadius: 8,
-                          ),
-                        ]
-                      : [],
                 ),
                 child: Center(
                   child: Text(
@@ -344,10 +394,8 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
                     style: AppFonts.nunito(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: secili
-                          ? Colors.white
-                          : renk.withValues(alpha: 0.8),
-                      letterSpacing: 1,
+                      color: secili ? Colors.white : context.textColor,
+                      letterSpacing: 0.8,
                     ),
                   ),
                 ),
@@ -359,511 +407,447 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
   Widget _buildYarismaKarti(Map<String, dynamic> comp) {
     final hareket = comp['hareket'] as Map<String, String>;
     final ranking = comp['ranking'] as List<Map<String, dynamic>>;
     final benimSira = comp['benimSira'] as int;
-    final renk = _kasRengi(hareket['kas']!);
+    final kasAdi = hareket['kas'] ?? '';
+    final hareketAdi = hareket['ad'] ?? '';
+    final renk = _kasRengi(kasAdi);
     final katilimci = ranking.length;
     final leader = ranking.isNotEmpty ? ranking[0] : null;
     final benimKilo = benimSira > 0
         ? (ranking[benimSira - 1]['maxKilo'] as double)
         : 0.0;
 
-    return GestureDetector(
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      borderColor: katilimci > 0
+          ? renk.withValues(alpha: 0.25)
+          : context.surfaceBorderColor,
       onTap: () => _showDetailSheet(hareket, ranking, renk),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: context.cardColor,
-          border: Border.all(
-            color: katilimci > 0
-                ? renk.withValues(alpha: 0.2)
-                : context.textColor05,
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              // Background glow
-              if (katilimci > 0)
-                Positioned(
-                  right: -20,
-                  top: -20,
-                  child: Container(
-                    width: 100,
-                    height: 100,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: renk.withValues(alpha: 0.06),
-                    ),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: renk.withValues(alpha: 0.12),
+                  border: Border.all(
+                    color: renk.withValues(alpha: 0.3),
+                    width: AppColors.hairlineBorderWidth,
                   ),
                 ),
-
-              Padding(
-                padding: const EdgeInsets.all(16),
+                child: Icon(
+                  _kasIkonu(kasAdi),
+                  color: renk,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Top row: icon + name + katılımcı sayısı
-                    Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: renk.withValues(alpha: 0.12),
-                            border: Border.all(
-                              color: renk.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Icon(
-                            _kasIkonu(hareket['kas']!),
-                            color: renk,
-                            size: 18,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                hareket['ad']!,
-                                style: AppFonts.nunito(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: context.textColor,
-                                ),
-                              ),
-                              Text(
-                                hareket['kas']!,
-                                style: AppFonts.nunito(
-                                  fontSize: 11,
-                                  color: renk.withValues(alpha: 0.8),
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Participant count badge
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: katilimci > 0
-                                ? renk.withValues(alpha: 0.12)
-                                : context.textColor05,
-                            border: Border.all(
-                              color: katilimci > 0
-                                  ? renk.withValues(alpha: 0.3)
-                                  : context.textColor05,
-                            ),
-                          ),
-                          child: Text(
-                            katilimci > 0
-                                ? '$katilimci kişi'
-                                : 'İlk ol!',
-                            style: AppFonts.nunito(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: katilimci > 0
-                                  ? renk
-                                  : context.textColor24,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      hareketAdi,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.nunito(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: context.textColor,
+                      ),
                     ),
-
-                    if (katilimci > 0) ...[
-                      const SizedBox(height: 14),
-                      // Divider
-                      Divider(
-                        color: renk.withValues(alpha: 0.1),
-                        height: 1,
+                    Text(
+                      kasAdi,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.nunito(
+                        fontSize: 11,
+                        color: renk,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          // Leader info
-                          Expanded(
-                            child: Row(
-                              children: [
-                                const Icon(Icons.emoji_events_rounded,
-                                    size: 16, color: Color(0xFFFFD600)),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'LİDER',
-                                        style: AppFonts.nunito(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w700,
-                                          color: context.textColor30,
-                                          letterSpacing: 1.5,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${(leader!['displayName'] as String).split(' ').first} — ${_kiloStr(leader['maxKilo'] as double)}',
-                                        style: AppFonts.nunito(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: context.textColor,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          // My rank
-                          Container(
-                            width: 1,
-                            height: 36,
-                            color: context.textColor05,
-                            margin: const EdgeInsets.symmetric(
-                                horizontal: 16),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                'SENİN SIRAN',
-                                style: AppFonts.nunito(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w700,
-                                  color: context.textColor30,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              if (benimSira > 0)
-                                RichText(
-                                  text: TextSpan(
-                                    children: [
-                                      TextSpan(
-                                        text: '#$benimSira',
-                                        style: AppFonts.barlowCondensed(
-                                          fontSize: 20,
-                                          color: renk,
-                                          letterSpacing: 1,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: '  ${_kiloStr(benimKilo)}',
-                                        style: AppFonts.nunito(
-                                          fontSize: 11,
-                                          color:
-                                              context.textColor54,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              else
-                                Text(
-                                  'Katılmadın',
-                                  style: AppFonts.nunito(
-                                    fontSize: 12,
-                                    color: context.textColor24,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ] else ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        'Bu sıralamada henüz kimse yok. İlk kilo giren lider olur!',
-                        style: AppFonts.nunito(
-                          fontSize: 12,
-                          color: context.textColor24,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-
-                    // "Detay" hint
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          'Sıralamayı gör',
-                          style: AppFonts.nunito(
-                            fontSize: 11,
-                            color: renk.withValues(alpha: 0.6),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          color: renk.withValues(alpha: 0.6),
-                          size: 10,
-                        ),
-                      ],
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  Widget _buildRutbeSiralamaKarti(Map<String, dynamic> user, int sira) {
-    final uid = user['uid'] as String;
-    final displayName = user['displayName'] as String;
-    final peakRank = user['peakRank'] as String? ?? 'Bronze 1';
-    final seasonVolume = user['currentSeasonVolume'] as double? ?? 0.0;
-    final benimBurada = uid == _currentUid;
-
-    final rankColor = RankService.getRankColor(peakRank);
-    final rankGradient = RankService.getRankGradient(peakRank);
-
-    final isPremium = user['isPremium'] as bool? ?? false;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: context.cardColor,
-        border: Border.all(
-          color: isPremium
-              ? const Color(0xFFFFD700)
-              : (benimBurada ? rankColor : rankColor.withValues(alpha: 0.15)),
-          width: isPremium ? 2.0 : (benimBurada ? 1.5 : 1),
-        ),
-        boxShadow: isPremium ? [
-          BoxShadow(
-            color: const Color(0xFFFFD700).withValues(alpha: 0.15),
-            blurRadius: 10,
-            spreadRadius: 1,
-          )
-        ] : null,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Stack(
-          children: [
-            // Background glow for top ranks or current user
-            Positioned(
-              right: -20,
-              top: -20,
-              child: Container(
-                width: 100,
-                height: 100,
+              const SizedBox(width: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm + 2,
+                  vertical: AppSpacing.xs,
+                ),
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: rankColor.withValues(alpha: 0.05),
+                  borderRadius: AppRadius.smBorder,
+                  color: katilimci > 0
+                      ? renk.withValues(alpha: 0.12)
+                      : context.surfaceElevatedColor,
+                  border: Border.all(
+                    color: katilimci > 0
+                        ? renk.withValues(alpha: 0.3)
+                        : context.surfaceBorderColor,
+                    width: AppColors.hairlineBorderWidth,
+                  ),
+                ),
+                child: Text(
+                  katilimci > 0 ? '$katilimci kişi' : 'İlk ol',
+                  style: AppFonts.nunito(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: katilimci > 0 ? renk : context.mutedTextColor,
+                  ),
                 ),
               ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  // Sira / Rank Index
-                  SizedBox(
-                    width: 32,
-                    child: Text(
-                      '$sira.',
-                      style: AppFonts.barlowCondensed(
-                        fontSize: sira <= 3 ? 22 : 16,
-                        color: sira <= 3 ? rankColor : context.textColor38,
-                        letterSpacing: 1,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-
-                  // Avatar
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: rankGradient,
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    ),
-                    child: ClipOval(
-                      child: _buildAvatarImage(user['photoUrl'] as String?, displayName, Colors.white, context),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-
-                  // Name + Peak Rank Badge
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            if (isPremium) ...[
-                              const Icon(
-                                Icons.workspace_premium_rounded,
-                                color: Color(0xFFFFD700),
-                                size: 16,
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            Expanded(
-                              child: Text(
-                                benimBurada ? '$displayName (Sen)' : displayName,
-                                style: AppFonts.nunito(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: isPremium
-                                      ? const Color(0xFFFFD700)
-                                      : (benimBurada ? rankColor : context.textColor),
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(6),
-                                color: rankColor.withValues(alpha: 0.12),
-                                border: Border.all(
-                                  color: rankColor.withValues(alpha: 0.25),
-                                  width: 0.5,
-                                ),
-                              ),
-                              child: Text(
-                                isPremium ? 'EN YÜKSEK: $peakRank  PRO' : 'EN YÜKSEK: $peakRank',
-                                style: AppFonts.nunito(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w700,
-                                  color: rankColor,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Season Volume / Metrics
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+            ],
+          ),
+          if (katilimci > 0 && leader != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Divider(color: context.dividerColor, height: 1),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                Expanded(
+                  child: Row(
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'SEZON HACMİ',
-                            style: AppFonts.nunito(
-                              fontSize: 8,
-                              fontWeight: FontWeight.w700,
-                              color: context.textColor30,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            RankService.formatVolume(seasonVolume),
-                            style: AppFonts.barlowCondensed(
-                              fontSize: 18,
-                              color: context.textColor,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
+                      Icon(
+                        Icons.emoji_events_rounded,
+                        size: 16,
+                        color: context.warningColor,
                       ),
-                      if (benimBurada) ...[
-                        const SizedBox(width: 12),
-                        GestureDetector(
-                          onTap: () {
-                            final isPremium = user['isPremium'] as bool? ?? false;
-                            if (!isPremium) {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => PremiumPaywallScreen(uid: _currentUid ?? ''),
-                                ),
-                              );
-                              return;
-                            }
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => PrStoryGeneratorScreen(
-                                  hareketAdi: 'RÜTBE',
-                                  prKilo: seasonVolume,
-                                  userDisplayName: displayName,
-                                  userRank: peakRank,
-                                  userPhotoUrl: user['photoUrl'] as String?,
-                                  isRankShare: true,
-                                ),
-                              ),
-                            );
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: rankColor.withValues(alpha: 0.15),
-                              border: Border.all(
-                                color: rankColor.withValues(alpha: 0.3),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'LİDER',
+                              style: AppFonts.nunito(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                                color: context.mutedTextColor,
+                                letterSpacing: 1.2,
                               ),
                             ),
-                            child: Icon(
-                              Icons.share_rounded,
-                              size: 16,
-                              color: rankColor,
+                            Text(
+                              '${((leader['displayName'] as String?) ?? 'Sporcu').split(' ').first} · ${_kiloStr(leader['maxKilo'] as double)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppFonts.nunito(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: context.textColor,
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
+                      ),
                     ],
                   ),
-                ],
+                ),
+                Container(
+                  width: 1,
+                  height: 32,
+                  color: context.dividerColor,
+                  margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'SENİN SIRAN',
+                      style: AppFonts.nunito(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: context.mutedTextColor,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    if (benimSira > 0)
+                      RichText(
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '#$benimSira',
+                              style: AppFonts.barlowCondensed(
+                                fontSize: 19,
+                                color: renk,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                            TextSpan(
+                              text: '  ${_kiloStr(benimKilo)}',
+                              style: AppFonts.nunito(
+                                fontSize: 11,
+                                color: context.mutedTextColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Text(
+                        'Katılmadın',
+                        style: AppFonts.nunito(
+                          fontSize: 12,
+                          color: context.mutedTextColor,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Bu sıralamada henüz kimse yok. İlk kilo giren lider olur.',
+              style: AppFonts.nunito(
+                fontSize: 12,
+                color: context.mutedTextColor,
+                height: 1.4,
               ),
             ),
           ],
-        ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text(
+                'Sıralamayı gör',
+                style: AppFonts.nunito(
+                  fontSize: 11,
+                  color: renk,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: renk,
+                size: 16,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // DETAIL BOTTOM SHEET
-  // ─────────────────────────────────────────────────────────────
-  void _showDetailSheet(Map<String, String> hareket,
-      List<Map<String, dynamic>> ranking, Color renk) {
+  Widget _buildRutbeSiralamaKarti(Map<String, dynamic> user, int sira) {
+    final uid = user['uid'] as String? ?? '';
+    final displayName = user['displayName'] as String? ?? 'Sporcu';
+    final peakRank = user['peakRank'] as String? ?? 'Bronze 1';
+    final seasonVolume = user['currentSeasonVolume'] as double? ?? 0.0;
+    final benimBurada = uid == _currentUid;
+    final rankColor = RankService.getRankColor(peakRank);
+    final rankGradient = RankService.getRankGradient(peakRank);
+    final isPremium = user['isPremium'] as bool? ?? false;
+    final premiumColor = context.warningColor;
+
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm + 2),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md,
+      ),
+      borderColor: isPremium
+          ? premiumColor.withValues(alpha: 0.65)
+          : (benimBurada
+              ? rankColor.withValues(alpha: 0.6)
+              : context.surfaceBorderColor),
+      borderWidth: isPremium || benimBurada ? 1.5 : AppColors.hairlineBorderWidth,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 30,
+            child: Text(
+              '$sira.',
+              style: AppFonts.barlowCondensed(
+                fontSize: sira <= 3 ? 21 : 16,
+                color: sira <= 3 ? rankColor : context.mutedTextColor,
+                letterSpacing: 0.8,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: rankGradient,
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            child: ClipOval(
+              child: _buildAvatarImage(
+                user['photoUrl'] as String?,
+                displayName,
+                Colors.white,
+                context,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (isPremium) ...[
+                      Icon(
+                        Icons.workspace_premium_rounded,
+                        color: premiumColor,
+                        size: 15,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                    ],
+                    Expanded(
+                      child: Text(
+                        benimBurada ? '$displayName (Sen)' : displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.nunito(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: isPremium
+                              ? premiumColor
+                              : (benimBurada ? rankColor : context.textColor),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.smBorder,
+                    color: rankColor.withValues(alpha: 0.12),
+                    border: Border.all(
+                      color: rankColor.withValues(alpha: 0.25),
+                      width: AppColors.hairlineBorderWidth,
+                    ),
+                  ),
+                  child: Text(
+                    isPremium
+                        ? 'EN YÜKSEK: $peakRank · PRO'
+                        : 'EN YÜKSEK: $peakRank',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.nunito(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: rankColor,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'SEZON HACMİ',
+                    style: AppFonts.nunito(
+                      fontSize: 8,
+                      fontWeight: FontWeight.w700,
+                      color: context.mutedTextColor,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    RankService.formatVolume(seasonVolume),
+                    style: AppFonts.barlowCondensed(
+                      fontSize: 17,
+                      color: context.textColor,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
+              if (benimBurada) ...[
+                const SizedBox(width: AppSpacing.sm),
+                InkWell(
+                  onTap: () {
+                    if (!isPremium) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              PremiumPaywallScreen(uid: _currentUid ?? ''),
+                        ),
+                      );
+                      return;
+                    }
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => PrStoryGeneratorScreen(
+                          hareketAdi: 'RÜTBE',
+                          prKilo: seasonVolume,
+                          userDisplayName: displayName,
+                          userRank: peakRank,
+                          userPhotoUrl: user['photoUrl'] as String?,
+                          isRankShare: true,
+                        ),
+                      ),
+                    );
+                  },
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: rankColor.withValues(alpha: 0.14),
+                      border: Border.all(
+                        color: rankColor.withValues(alpha: 0.3),
+                        width: AppColors.hairlineBorderWidth,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.share_rounded,
+                      size: 15,
+                      color: rankColor,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDetailSheet(
+    Map<String, String> hareket,
+    List<Map<String, dynamic>> ranking,
+    Color renk,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -878,9 +862,6 @@ class _SiralamaTabState extends State<SiralamaTab> with ScreenLogger {
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// DETAIL BOTTOM SHEET WIDGET
-// ─────────────────────────────────────────────────────────────
 class _DetailSheet extends StatelessWidget {
   final Map<String, String> hareket;
   final List<Map<String, dynamic>> ranking;
@@ -897,38 +878,45 @@ class _DetailSheet extends StatelessWidget {
   String _kiloStr(double kilo) =>
       kilo == kilo.toInt() ? '${kilo.toInt()} kg' : '$kilo kg';
 
-  Color _rutbeRengi(String rutbe) {
-    return RankService.getRankColor(rutbe);
-  }
-
   @override
   Widget build(BuildContext context) {
     final screenH = MediaQuery.of(context).size.height;
+    final premiumColor = context.warningColor;
 
     return Container(
       height: screenH * 0.75,
       decoration: BoxDecoration(
         color: context.cardColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xxl),
+        ),
+        border: Border(
+          top: BorderSide(
+            color: context.surfaceBorderColor,
+            width: AppColors.hairlineBorderWidth,
+          ),
+        ),
       ),
       child: Column(
         children: [
-          // Handle bar
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: AppSpacing.md),
             child: Container(
-              width: 40,
+              width: 36,
               height: 4,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(4),
-                color: context.textColor12,
+                borderRadius: AppRadius.pillBorder,
+                color: context.mutedTextColor.withValues(alpha: 0.35),
               ),
             ),
           ),
-
-          // Sheet header
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.md,
+            ),
             child: Row(
               children: [
                 Container(
@@ -936,39 +924,38 @@ class _DetailSheet extends StatelessWidget {
                   height: 44,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: renk.withValues(alpha: 0.12),
+                    color: renk.withValues(alpha: 0.14),
                     border: Border.all(
-                      color: renk.withValues(alpha: 0.4),
-                      width: 1.5,
+                      color: renk.withValues(alpha: 0.35),
+                      width: AppColors.hairlineBorderWidth,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: renk.withValues(alpha: 0.2),
-                        blurRadius: 12,
-                      ),
-                    ],
                   ),
-                  child: const Icon(Icons.emoji_events_rounded,
-                      color: Colors.white, size: 20),
+                  child: Icon(
+                    Icons.emoji_events_rounded,
+                    color: renk,
+                    size: 20,
+                  ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        hareket['ad']!.toUpperCase(),
+                        (hareket['ad'] ?? '').toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppFonts.barlowCondensed(
                           fontSize: 24,
                           color: context.textColor,
-                          letterSpacing: 2,
+                          letterSpacing: 1.6,
                         ),
                       ),
                       Text(
                         '${ranking.length} kişi yarışıyor',
                         style: AppFonts.nunito(
                           fontSize: 12,
-                          color: renk.withValues(alpha: 0.7),
+                          color: context.mutedTextColor,
                         ),
                       ),
                     ],
@@ -977,200 +964,161 @@ class _DetailSheet extends StatelessWidget {
               ],
             ),
           ),
-
-          const SizedBox(height: 12),
-          Divider(color: renk.withValues(alpha: 0.12), height: 1),
-
-          // Ranking list
+          Divider(color: context.dividerColor, height: 1),
           Expanded(
             child: ranking.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.fitness_center_rounded,
-                            size: 48, color: context.textColor38),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Henüz kimse yok',
-                          style: AppFonts.barlowCondensed(
-                            fontSize: 22,
-                            color: context.textColor38,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Bu egzersizde kilo girerek ilk\nlider sen ol!',
-                          style: AppFonts.nunito(
-                            fontSize: 13,
-                            color: context.textColor24,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
+                ? const AppEmptyState(
+                    icon: Icons.fitness_center_rounded,
+                    title: 'Henüz kimse yok',
+                    subtitle: 'Bu egzersizde kilo girerek ilk lider sen ol.',
                   )
                 : ListView.builder(
                     physics: const BouncingScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(
-                        20,
-                        12,
-                        20,
-                        MediaQuery.of(context).padding.bottom + 20),
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      MediaQuery.of(context).padding.bottom + AppSpacing.lg,
+                    ),
                     itemCount: ranking.length,
                     itemBuilder: (ctx, i) {
                       final k = ranking[i];
                       final benimBurada = k['uid'] == currentUid;
                       final maxKilo = k['maxKilo'] as double;
-                      final ad = k['displayName'] as String;
-                      final rutbe =
-                          k['currentRank'] as String? ?? 'Bronze 1';
+                      final ad = k['displayName'] as String? ?? 'Sporcu';
+                      final rutbe = k['currentRank'] as String? ?? 'Bronze 1';
                       final sira = i + 1;
-
-                      final medalEmoji = '$sira.';
-
                       final isPremium = k['isPremium'] as bool? ?? false;
 
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 10),
+                      return AppCard(
+                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          color: isPremium
-                              ? const Color(0xFFFFD700).withValues(alpha: 0.05)
-                              : (benimBurada
-                                  ? renk.withValues(alpha: 0.08)
-                                  : context.scaffoldBackgroundColor),
-                          border: Border.all(
-                            color: isPremium
-                                ? const Color(0xFFFFD700)
-                                : (benimBurada
-                                    ? renk.withValues(alpha: 0.4)
-                                    : sira <= 3
-                                        ? context.textColor10
-                                        : context.textColor05),
-                            width: isPremium ? 2.0 : (benimBurada ? 1.5 : 1),
-                          ),
-                          boxShadow: isPremium
-                              ? [
-                                  BoxShadow(
-                                    color: const Color(0xFFFFD700).withValues(alpha: 0.12),
-                                    blurRadius: 10,
-                                    spreadRadius: 1,
-                                  ),
-                                ]
-                              : (benimBurada
-                                  ? [
-                                      BoxShadow(
-                                        color: renk.withValues(alpha: 0.12),
-                                        blurRadius: 16,
-                                      ),
-                                    ]
-                                  : []),
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.md,
                         ),
+                        backgroundColor: isPremium
+                            ? premiumColor.withValues(alpha: 0.06)
+                            : (benimBurada
+                                ? renk.withValues(alpha: 0.08)
+                                : context.scaffoldBackgroundColor),
+                        borderColor: isPremium
+                            ? premiumColor.withValues(alpha: 0.65)
+                            : (benimBurada
+                                ? renk.withValues(alpha: 0.45)
+                                : context.surfaceBorderColor),
+                        borderWidth: isPremium || benimBurada
+                            ? 1.5
+                            : AppColors.hairlineBorderWidth,
                         child: Row(
                           children: [
-                            // Medal / rank
                             SizedBox(
-                              width: 38,
+                              width: 32,
                               child: Text(
-                                medalEmoji,
+                                '$sira.',
                                 style: AppFonts.barlowCondensed(
                                   fontSize: sira <= 3 ? 20 : 16,
-                                  color: context.textColor38,
-                                  letterSpacing: 1,
+                                  color: sira <= 3
+                                      ? renk
+                                      : context.mutedTextColor,
+                                  letterSpacing: 0.8,
                                 ),
                                 textAlign: TextAlign.center,
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            // Avatar
+                            const SizedBox(width: AppSpacing.sm),
                             Container(
                               width: 36,
                               height: 36,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: renk.withValues(alpha: 0.1),
+                                color: renk.withValues(alpha: 0.12),
                                 border: Border.all(
                                   color: renk.withValues(alpha: 0.3),
+                                  width: AppColors.hairlineBorderWidth,
                                 ),
                               ),
                               child: ClipOval(
-                                child: _buildAvatarImage(k['photoUrl'] as String?, ad, renk, context, size: 36, fontSize: 16),
+                                child: _buildAvatarImage(
+                                  k['photoUrl'] as String?,
+                                  ad,
+                                  renk,
+                                  context,
+                                  size: 36,
+                                  fontSize: 16,
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            // Name + rank
+                            const SizedBox(width: AppSpacing.md),
                             Expanded(
                               child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
                                     children: [
                                       if (isPremium) ...[
-                                        const Icon(
+                                        Icon(
                                           Icons.workspace_premium_rounded,
-                                          color: Color(0xFFFFD700),
-                                          size: 15,
+                                          color: premiumColor,
+                                          size: 14,
                                         ),
-                                        const SizedBox(width: 4),
+                                        const SizedBox(width: AppSpacing.xs),
                                       ],
                                       Expanded(
                                         child: Text(
                                           benimBurada ? '$ad (Sen)' : ad,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: AppFonts.nunito(
                                             fontSize: 14,
                                             fontWeight: FontWeight.w700,
                                             color: isPremium
-                                                ? const Color(0xFFFFD700)
-                                                : (benimBurada ? renk : context.textColor),
+                                                ? premiumColor
+                                                : (benimBurada
+                                                    ? renk
+                                                    : context.textColor),
                                           ),
-                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     ],
                                   ),
-                                  Row(
-                                    children: [
-                                      Text(
-                                        isPremium ? '$rutbe  PRO' : rutbe,
-                                        style: AppFonts.nunito(
-                                          fontSize: 10,
-                                          color: _rutbeRengi(rutbe),
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
+                                  Text(
+                                    isPremium ? '$rutbe · PRO' : rutbe,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppFonts.nunito(
+                                      fontSize: 10,
+                                      color: RankService.getRankColor(rutbe),
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                            // Max weight
+                            const SizedBox(width: AppSpacing.sm),
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
                                   _kiloStr(maxKilo),
                                   style: AppFonts.barlowCondensed(
-                                    fontSize: 22,
+                                    fontSize: 21,
                                     color:
                                         benimBurada ? renk : context.textColor,
-                                    letterSpacing: 1,
+                                    letterSpacing: 0.8,
                                   ),
                                 ),
                                 if (benimBurada) ...[
-                                  const SizedBox(width: 8),
-                                  GestureDetector(
+                                  const SizedBox(width: AppSpacing.sm),
+                                  InkWell(
                                     onTap: () {
-                                      final isPremium = k['isPremium'] as bool? ?? false;
                                       if (!isPremium) {
                                         Navigator.push(
                                           context,
                                           MaterialPageRoute(
-                                            builder: (_) => PremiumPaywallScreen(uid: currentUid ?? ''),
+                                            builder: (_) =>
+                                                PremiumPaywallScreen(
+                                              uid: currentUid ?? '',
+                                            ),
                                           ),
                                         );
                                         return;
@@ -1178,28 +1126,33 @@ class _DetailSheet extends StatelessWidget {
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(
-                                          builder: (context) => PrStoryGeneratorScreen(
-                                            hareketAdi: hareket['ad'] ?? 'Bilinmeyen Egzersiz',
+                                          builder: (context) =>
+                                              PrStoryGeneratorScreen(
+                                            hareketAdi: hareket['ad'] ??
+                                                'Bilinmeyen Egzersiz',
                                             prKilo: maxKilo,
                                             userDisplayName: ad,
                                             userRank: rutbe,
-                                            userPhotoUrl: k['photoUrl'] as String?,
+                                            userPhotoUrl:
+                                                k['photoUrl'] as String?,
                                           ),
                                         ),
                                       );
                                     },
+                                    customBorder: const CircleBorder(),
                                     child: Container(
                                       padding: const EdgeInsets.all(6),
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: renk.withValues(alpha: 0.15),
+                                        color: renk.withValues(alpha: 0.14),
                                         border: Border.all(
                                           color: renk.withValues(alpha: 0.3),
+                                          width: AppColors.hairlineBorderWidth,
                                         ),
                                       ),
                                       child: Icon(
                                         Icons.share_rounded,
-                                        size: 16,
+                                        size: 15,
                                         color: renk,
                                       ),
                                     ),

@@ -1,13 +1,15 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/database_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/utils/app_logger.dart';
 import '../../core/utils/screen_logger.dart';
-import '../../core/theme/app_theme.dart';
 import '../home/home_screen.dart';
 import '../auth/giris_ekrani.dart';
 import '../auth/profil_tamamlama_ekrani.dart';
@@ -31,34 +33,45 @@ class _OnboardingEkraniState extends State<OnboardingEkrani>
   late AnimationController _parlamaKontrolcu;
   late List<_Parcacik> _parcaciklar;
 
-  final List<_OnboardingSayfasi> _sayfalar = [
+  final List<_OnboardingSayfasi> _sayfalar = const [
     _OnboardingSayfasi(
+      etiket: 'ARENA EKOSİSTEMİ',
       baslik: 'Sadece Bir Gym Değil,\nBir Arena.',
       aciklama:
           'Astra Lift, her kaldırışın bir değerinin olduğu, disiplinin rütbeyle ödüllendirildiği profesyonel bir ekosistemdir.',
-      renk: const Color(0xFF42A5F5),
       ciziciTipi: _CiziciTipi.dambil,
     ),
     _OnboardingSayfasi(
+      etiket: 'RÜTBE VE İLERLEME',
       baslik: 'Zorluklardan Yıldızlara.',
       aciklama:
           'Kaldırdığın her ağırlıkla sınırlarını zorla, rütbeni yükselt ve arenadaki yerini al. Zirveye giden yol disiplinden geçer.',
-      renk: const Color(0xFFAB47BC),
       ciziciTipi: _CiziciTipi.yildiz,
     ),
     _OnboardingSayfasi(
+      etiket: 'GERÇEK GÜÇ',
       baslik: 'Gelişimini ve Gücünü İzle.',
       aciklama:
           'Kişisel rekorlarını (PR) takip et ve hedeflerine güvenle ulaş. Sahte rekorlara yer yok, sadece senin emeğin ve gerçek gücün konuşur.',
-      renk: const Color(0xFF66BB6A),
       ciziciTipi: _CiziciTipi.onay,
     ),
   ];
 
+  Color _sayfaRengi(BuildContext context, _CiziciTipi tip) {
+    switch (tip) {
+      case _CiziciTipi.dambil:
+        return context.secondaryColor;
+      case _CiziciTipi.yildiz:
+        return context.primaryColor;
+      case _CiziciTipi.onay:
+        return context.successColor;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    final rastgele = Random();
+    final rastgele = Random(17);
     _parcaciklar = List.generate(20, (i) {
       return _Parcacik(
         x: rastgele.nextDouble(),
@@ -91,16 +104,14 @@ class _OnboardingEkraniState extends State<OnboardingEkrani>
     await prefs.setBool('onboarding_goruldu', true);
     if (!mounted) return;
 
-    // Kullanıcı giriş yapmış mı kontrol et
     final user = AuthService().currentUser;
     final Widget hedefSayfa;
 
     if (user == null) {
-      // Giriş yapmamış → giriş ekranına
       hedefSayfa = const GirisEkrani();
     } else {
-      // Giriş yapmış → profil tamamlanıp tamamlanmadığına bak
       final profile = await DatabaseService().getUserProfile(user.uid);
+      if (!mounted) return;
       if (profile != null && profile.isProfileCompleted) {
         try {
           await NotificationService().requestPermissions();
@@ -128,246 +139,277 @@ class _OnboardingEkraniState extends State<OnboardingEkrani>
 
   @override
   Widget build(BuildContext context) {
-    final boyut = MediaQuery.of(context).size;
+    final activeSayfa = _sayfalar[_mevcutSayfa];
+    final activeColor = _sayfaRengi(context, activeSayfa.ciziciTipi);
 
     return Scaffold(
       backgroundColor: context.scaffoldBackgroundColor,
-      body: Stack(
-        children: [
-          // Parçacıklar
-          AnimatedBuilder(
-            animation: _parcacikKontrolcu,
-            builder: (ctx, _) {
-              return CustomPaint(
-                size: boyut,
-                painter: _ArkaPlanParcacikCizici(
-                  parcaciklar: _parcaciklar,
-                  ilerleme: _parcacikKontrolcu.value,
-                  renk: _sayfalar[_mevcutSayfa].renk,
-                ),
-              );
-            },
-          ),
-
-          // Sayfa görünümü
-          PageView.builder(
-            controller: _sayfaKontrolcu,
-            itemCount: _sayfalar.length,
-            onPageChanged: (i) => setState(() => _mevcutSayfa = i),
-            itemBuilder: (ctx, i) {
-              final sayfa = _sayfalar[i];
-              return _sayfaIcerigi(sayfa, boyut);
-            },
-          ),
-
-          // Üst sağ atla butonu
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 10,
-            right: 16,
-            child: TextButton(
-              onPressed: _onboardingTamamla,
-              child: Text(
-                'Atla',
-                style: AppFonts.nunito(
-                  color: context.textColor54,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
-
-          // Alt kısım: göstergeler ve buton
-          Positioned(
-            bottom: 50,
-            left: 0,
-            right: 0,
-            child: Column(
-              children: [
-                // Sayfa göstergeleri
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(_sayfalar.length, (i) {
-                    final aktif = i == _mevcutSayfa;
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 300),
-                      margin: const EdgeInsets.symmetric(horizontal: 5),
-                      width: aktif ? 28 : 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(4),
-                        color: aktif
-                            ? _sayfalar[_mevcutSayfa].renk
-                            : context.textColor24,
-                        boxShadow: aktif
-                            ? [
-                                BoxShadow(
-                                  color: _sayfalar[_mevcutSayfa]
-                                      .renk
-                                      .withValues(alpha: 0.5),
-                                  blurRadius: 8,
-                                )
-                              ]
-                            : null,
-                      ),
-                    );
-                  }),
-                ),
-                const SizedBox(height: 32),
-                // İleri / Başla butonu
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 40),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          return Stack(
+            children: [
+              // Parcacik arka plan katmani (120 FPS RepaintBoundary)
+              Positioned.fill(
+                child: RepaintBoundary(
                   child: AnimatedBuilder(
-                    animation: _parlamaKontrolcu,
+                    animation: _parcacikKontrolcu,
                     builder: (ctx, _) {
-                      final renk = _sayfalar[_mevcutSayfa].renk;
-                      return GestureDetector(
-                        onTap: () {
-                          if (_mevcutSayfa < _sayfalar.length - 1) {
-                            _sayfaKontrolcu.nextPage(
-                              duration: const Duration(milliseconds: 400),
-                              curve: Curves.easeInOut,
-                            );
-                          } else {
-                            _onboardingTamamla();
-                          }
-                        },
-                        child: Container(
-                          width: double.infinity,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            color: renk,
-                            boxShadow: [
-                              BoxShadow(
-                                color: renk.withValues(
-                                    alpha:
-                                        0.3 + _parlamaKontrolcu.value * 0.2),
-                                blurRadius: 16,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Center(
-                            child: Text(
-                              _mevcutSayfa < _sayfalar.length - 1
-                                  ? 'Devam Et'
-                                  : 'Başlayalım',
-                              style: AppFonts.nunito(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                                letterSpacing: 1,
-                              ),
-                            ),
-                          ),
+                      return CustomPaint(
+                        size: Size(constraints.maxWidth, constraints.maxHeight),
+                        painter: _ArkaPlanParcacikCizici(
+                          parcaciklar: _parcaciklar,
+                          ilerleme: _parcacikKontrolcu.value,
+                          renk: activeColor,
                         ),
                       );
                     },
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+
+              SafeArea(
+                child: Column(
+                  children: [
+                    // Ust bar: adim sayaci ve atla butonu
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                        vertical: AppSpacing.sm,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '0${_mevcutSayfa + 1} / 0${_sayfalar.length}',
+                            style: AppFonts.nunito(
+                              color: context.mutedTextColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          AppButton(
+                            label: 'Atla',
+                            variant: AppButtonVariant.ghost,
+                            minHeight: 40,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.xs,
+                            ),
+                            onPressed: _onboardingTamamla,
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Sayfa gorunumu (esnek alan)
+                    Expanded(
+                      child: PageView.builder(
+                        controller: _sayfaKontrolcu,
+                        itemCount: _sayfalar.length,
+                        onPageChanged: (i) => setState(() => _mevcutSayfa = i),
+                        itemBuilder: (ctx, i) {
+                          final sayfa = _sayfalar[i];
+                          return _sayfaIcerigi(
+                            sayfa,
+                            _sayfaRengi(context, sayfa.ciziciTipi),
+                          );
+                        },
+                      ),
+                    ),
+
+                    // Alt kontrol alani: sayfa gostergeleri ve aksiyon butonu
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.xl,
+                        AppSpacing.md,
+                        AppSpacing.xl,
+                        AppSpacing.xl,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: List.generate(_sayfalar.length, (i) {
+                              final aktif = i == _mevcutSayfa;
+                              return AnimatedContainer(
+                                duration: AppDurations.normal,
+                                curve: AppDurations.standardCurve,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.xs,
+                                ),
+                                width: aktif ? 28 : 8,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  borderRadius: AppRadius.pillBorder,
+                                  color: aktif
+                                      ? activeColor
+                                      : context.surfaceBorderColor,
+                                ),
+                              );
+                            }),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          AppButton(
+                            label: _mevcutSayfa < _sayfalar.length - 1
+                                ? 'Devam Et'
+                                : 'Başlayalım',
+                            isFullWidth: true,
+                            minHeight: 52,
+                            radius: AppRadius.lg,
+                            icon: _mevcutSayfa < _sayfalar.length - 1
+                                ? Icons.arrow_forward_rounded
+                                : Icons.check_rounded,
+                            onPressed: () {
+                              if (_mevcutSayfa < _sayfalar.length - 1) {
+                                _sayfaKontrolcu.nextPage(
+                                  duration: AppDurations.slow,
+                                  curve: AppDurations.standardCurve,
+                                );
+                              } else {
+                                _onboardingTamamla();
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _sayfaIcerigi(_OnboardingSayfasi sayfa, Size boyut) {
-    // Determine a safe size for the illustration that adapts to screen size
-    final double illuWidth = (boyut.width * 0.65).clamp(120.0, min(280.0, boyut.height * 0.35));
-    final double illuHeight = illuWidth;
+  Widget _sayfaIcerigi(_OnboardingSayfasi sayfa, Color renk) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double illuSize = (constraints.maxWidth * 0.56).clamp(
+          110.0,
+          min(240.0, constraints.maxHeight * 0.42),
+        );
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const SizedBox(height: 60), // Clear space for top elements
-            // İllüstrasyon
-            SizedBox(
-              width: illuWidth,
-              height: illuHeight,
-              child: AnimatedBuilder(
-                animation: _parlamaKontrolcu,
-                builder: (ctx, _) {
-                  return CustomPaint(
-                    painter: _OnboardingCizici(
-                      tip: sayfa.ciziciTipi,
-                      renk: sayfa.renk,
-                      parlama: _parlamaKontrolcu.value,
-                      cardColor: context.cardColor,
-                      textColor: context.textColor,
+        return SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.sm,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: max(0.0, constraints.maxHeight - AppSpacing.lg),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                RepaintBoundary(
+                  child: SizedBox(
+                    width: illuSize,
+                    height: illuSize,
+                    child: AnimatedBuilder(
+                      animation: _parlamaKontrolcu,
+                      builder: (ctx, _) {
+                        return CustomPaint(
+                          painter: _OnboardingCizici(
+                            tip: sayfa.ciziciTipi,
+                            renk: renk,
+                            parlama: _parlamaKontrolcu.value,
+                            cardColor: context.cardColor,
+                            textColor: context.textColor,
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 24),
-            // Başlık
-            Text(
-              sayfa.baslik,
-              textAlign: TextAlign.center,
-              style: AppFonts.barlowCondensed(
-                fontSize: 32,
-                color: context.textColor,
-                letterSpacing: 2,
-                height: 1.2,
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Dekoratif çizgi
-            Container(
-              width: 60,
-              height: 2,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(1),
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    sayfa.renk,
-                    Colors.transparent,
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: AppSpacing.xl),
+                AppCard(
+                  radius: AppRadius.xl,
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  borderColor: renk.withValues(alpha: 0.25),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: renk,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            sayfa.etiket,
+                            style: AppFonts.nunito(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: renk,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        sayfa.baslik,
+                        textAlign: TextAlign.center,
+                        style: AppFonts.barlowCondensed(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                          color: context.textColor,
+                          letterSpacing: -0.2,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Divider(color: context.dividerColor, height: 1),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        sayfa.aciklama,
+                        textAlign: TextAlign.center,
+                        style: AppFonts.nunito(
+                          fontSize: 14,
+                          color: context.mutedTextColor,
+                          height: 1.55,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            // Açıklama
-            Text(
-              sayfa.aciklama,
-              textAlign: TextAlign.center,
-              style: AppFonts.nunito(
-                fontSize: 14,
-                color: context.textColor60,
-                height: 1.6,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-            const SizedBox(height: 160), // Clear space for bottom indicators & button
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
-// --- Veri modelleri ---
-
 enum _CiziciTipi { dambil, yildiz, onay }
 
 class _OnboardingSayfasi {
+  final String etiket;
   final String baslik;
   final String aciklama;
-  final Color renk;
   final _CiziciTipi ciziciTipi;
 
-  _OnboardingSayfasi({
+  const _OnboardingSayfasi({
+    required this.etiket,
     required this.baslik,
     required this.aciklama,
-    required this.renk,
     required this.ciziciTipi,
   });
 }
@@ -375,6 +417,7 @@ class _OnboardingSayfasi {
 class _Parcacik {
   double x, y;
   final double hiz, boyut, opaklik;
+
   _Parcacik({
     required this.x,
     required this.y,
@@ -383,8 +426,6 @@ class _Parcacik {
     required this.opaklik,
   });
 }
-
-// --- CustomPainter: Arka plan parçacıkları ---
 
 class _ArkaPlanParcacikCizici extends CustomPainter {
   final List<_Parcacik> parcaciklar;
@@ -399,20 +440,20 @@ class _ArkaPlanParcacikCizici extends CustomPainter {
 
   @override
   void paint(Canvas c, Size s) {
+    final firca = Paint();
     for (final p in parcaciklar) {
       final y = (p.y - ilerleme * p.hiz) % 1.0;
-      final firca = Paint()
-        ..color = renk.withValues(alpha: p.opaklik * 0.4)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
-      c.drawCircle(Offset(p.x * s.width, y * s.height), p.boyut, firca);
+      final duzeltilmisY = y < 0 ? y + 1.0 : y;
+      firca.color = renk.withValues(alpha: p.opaklik * 0.4);
+      c.drawCircle(Offset(p.x * s.width, duzeltilmisY * s.height), p.boyut, firca);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _ArkaPlanParcacikCizici old) => true;
+  bool shouldRepaint(covariant _ArkaPlanParcacikCizici old) {
+    return old.ilerleme != ilerleme || old.renk != renk;
+  }
 }
-
-// --- CustomPainter: Onboarding illüstrasyonları ---
 
 class _OnboardingCizici extends CustomPainter {
   final _CiziciTipi tip;
@@ -434,121 +475,74 @@ class _OnboardingCizici extends CustomPainter {
     final merkez = Offset(s.width / 2, s.height / 2);
     final r = s.width / 2;
 
-    // Ortak arka plan halesi
     c.drawCircle(
       merkez,
-      r * (0.7 + parlama * 0.05),
-      Paint()
-        ..color = renk.withValues(alpha: 0.05 + parlama * 0.03)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.4),
+      r * (0.72 + parlama * 0.04),
+      Paint()..color = renk.withValues(alpha: 0.06 + parlama * 0.03),
     );
-    // İkinci hale
     c.drawCircle(
       merkez,
-      r * 0.45,
-      Paint()
-        ..color = renk.withValues(alpha: 0.08)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.2),
+      r * 0.46,
+      Paint()..color = renk.withValues(alpha: 0.08),
     );
 
     switch (tip) {
       case _CiziciTipi.dambil:
         _dambilCiz(c, s, merkez, r);
-        break;
       case _CiziciTipi.yildiz:
         _yildizCiz(c, s, merkez, r);
-        break;
       case _CiziciTipi.onay:
         _onayCiz(c, s, merkez, r);
-        break;
     }
   }
 
   void _dambilCiz(Canvas c, Size s, Offset m, double r) {
-    final cubuFirca = Paint()
+    final cubukFirca = Paint()
       ..color = renk.withValues(alpha: 0.9)
-      ..strokeWidth = r * 0.06
+      ..strokeWidth = r * 0.05
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
 
-    // Çubuk
     c.drawLine(
       Offset(m.dx - r * 0.45, m.dy),
       Offset(m.dx + r * 0.45, m.dy),
-      cubuFirca..strokeWidth = r * 0.05,
+      cubukFirca,
     );
 
-    // Sol ağırlıklar
     for (int i = 0; i < 2; i++) {
       final ofset = r * (0.35 + i * 0.1);
       final yukseklik = r * (0.35 + i * 0.1);
       final genislik = r * 0.07;
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(m.dx - ofset, m.dy),
-          width: genislik,
-          height: yukseklik,
-        ),
-        Radius.circular(r * 0.02),
-      );
-      c.drawRRect(
-        rect,
-        Paint()
-          ..color = renk.withValues(alpha: 0.8 - i * 0.15)
-          ..style = PaintingStyle.fill,
-      );
-      c.drawRRect(
-        rect,
-        Paint()
-          ..color = renk
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
+
+      for (final sign in const [-1.0, 1.0]) {
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(m.dx + sign * ofset, m.dy),
+            width: genislik,
+            height: yukseklik,
+          ),
+          Radius.circular(r * 0.02),
+        );
+        c.drawRRect(
+          rect,
+          Paint()
+            ..color = renk.withValues(alpha: 0.8 - i * 0.15)
+            ..style = PaintingStyle.fill,
+        );
+        c.drawRRect(
+          rect,
+          Paint()
+            ..color = renk
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
     }
 
-    // Sağ ağırlıklar
-    for (int i = 0; i < 2; i++) {
-      final ofset = r * (0.35 + i * 0.1);
-      final yukseklik = r * (0.35 + i * 0.1);
-      final genislik = r * 0.07;
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(m.dx + ofset, m.dy),
-          width: genislik,
-          height: yukseklik,
-        ),
-        Radius.circular(r * 0.02),
-      );
-      c.drawRRect(
-        rect,
-        Paint()
-          ..color = renk.withValues(alpha: 0.8 - i * 0.15)
-          ..style = PaintingStyle.fill,
-      );
-      c.drawRRect(
-        rect,
-        Paint()
-          ..color = renk
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-    }
-
-    // Parlama efekti
-    c.drawCircle(
-      m,
-      r * (0.15 + parlama * 0.08),
-      Paint()
-        ..color = renk.withValues(alpha: 0.1 + parlama * 0.08)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.15),
-    );
-
-    // Altıgen rütbe simgesi
     _altigenCiz(c, Offset(m.dx, m.dy - r * 0.55), r * 0.15, renk);
   }
 
   void _yildizCiz(Canvas c, Size s, Offset m, double r) {
-    // Yükselen grafik çizgileri
     final noktalar = [
       Offset(m.dx - r * 0.5, m.dy + r * 0.3),
       Offset(m.dx - r * 0.25, m.dy + r * 0.15),
@@ -557,9 +551,7 @@ class _OnboardingCizici extends CustomPainter {
       Offset(m.dx + r * 0.45, m.dy - r * 0.45),
     ];
 
-    // Gradyan alan
-    final alanYolu = Path()
-      ..moveTo(noktalar.first.dx, m.dy + r * 0.4);
+    final alanYolu = Path()..moveTo(noktalar.first.dx, m.dy + r * 0.4);
     for (final n in noktalar) {
       alanYolu.lineTo(n.dx, n.dy);
     }
@@ -573,13 +565,12 @@ class _OnboardingCizici extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            renk.withValues(alpha: 0.25),
+            renk.withValues(alpha: 0.24),
             renk.withValues(alpha: 0.02),
           ],
         ).createShader(Rect.fromCenter(center: m, width: r * 2, height: r * 2)),
     );
 
-    // Çizgi
     final cizgiYolu = Path()..moveTo(noktalar.first.dx, noktalar.first.dy);
     for (int i = 1; i < noktalar.length; i++) {
       cizgiYolu.lineTo(noktalar[i].dx, noktalar[i].dy);
@@ -594,22 +585,12 @@ class _OnboardingCizici extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // Noktalar
     for (final n in noktalar) {
       c.drawCircle(n, 4, Paint()..color = renk);
-      c.drawCircle(
-        n,
-        6,
-        Paint()
-          ..color = renk.withValues(alpha: 0.3)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-      );
     }
 
-    // Elmas rütbe logosu (tepede)
     _elmasCiz(c, Offset(m.dx + r * 0.45, m.dy - r * 0.45), r * 0.18, renk);
 
-    // Parlayan yıldızlar
     for (int i = 0; i < 5; i++) {
       final aci = (i * 72 + parlama * 60) * pi / 180;
       final uzaklik = r * (0.5 + parlama * 0.05);
@@ -617,12 +598,16 @@ class _OnboardingCizici extends CustomPainter {
         m.dx + cos(aci) * uzaklik * 0.7,
         m.dy - r * 0.3 + sin(aci) * uzaklik * 0.4,
       );
-      _minikYildizCiz(c, pos, r * 0.03, renk.withValues(alpha: 0.4 + parlama * 0.3));
+      _minikYildizCiz(
+        c,
+        pos,
+        r * 0.03,
+        renk.withValues(alpha: 0.4 + parlama * 0.3),
+      );
     }
   }
 
   void _onayCiz(Canvas c, Size s, Offset m, double r) {
-    // Telefon çerçevesi
     final telefonRect = RRect.fromRectAndRadius(
       Rect.fromCenter(center: m, width: r * 0.7, height: r * 1.2),
       Radius.circular(r * 0.08),
@@ -636,39 +621,23 @@ class _OnboardingCizici extends CustomPainter {
     c.drawRRect(
       telefonRect,
       Paint()
-        ..color = renk.withValues(alpha: 0.5)
+        ..color = renk.withValues(alpha: 0.55)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
+        ..strokeWidth = 1.5,
     );
 
-    // Ekran
-    final ekranRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: m, width: r * 0.58, height: r * 1.0),
-      Radius.circular(r * 0.04),
-    );
-    c.drawRRect(
-      ekranRect,
-      Paint()..color = cardColor.withValues(alpha: 0.5),
-    );
-
-    // Onay dairesi
     final onayMerkez = Offset(m.dx, m.dy - r * 0.1);
     final onayR = r * 0.18;
 
-    // Dış hale
     c.drawCircle(
       onayMerkez,
-      onayR * (1.3 + parlama * 0.15),
-      Paint()
-        ..color = renk.withValues(alpha: 0.1 + parlama * 0.08)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, onayR * 0.5),
+      onayR * (1.25 + parlama * 0.1),
+      Paint()..color = renk.withValues(alpha: 0.1 + parlama * 0.06),
     );
-
-    // Daire
     c.drawCircle(
       onayMerkez,
       onayR,
-      Paint()..color = renk.withValues(alpha: 0.2),
+      Paint()..color = renk.withValues(alpha: 0.18),
     );
     c.drawCircle(
       onayMerkez,
@@ -676,10 +645,9 @@ class _OnboardingCizici extends CustomPainter {
       Paint()
         ..color = renk
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
+        ..strokeWidth = 2.2,
     );
 
-    // Onay işareti
     final tikYolu = Path()
       ..moveTo(onayMerkez.dx - onayR * 0.4, onayMerkez.dy)
       ..lineTo(onayMerkez.dx - onayR * 0.1, onayMerkez.dy + onayR * 0.35)
@@ -688,21 +656,20 @@ class _OnboardingCizici extends CustomPainter {
       tikYolu,
       Paint()
         ..color = renk
-        ..strokeWidth = 3
+        ..strokeWidth = 2.8
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // "Onaylandı" yazı çizgileri
-    final yaziY = m.dy + r * 0.2;
+    final yaziY = m.dy + r * 0.22;
     for (int i = 0; i < 3; i++) {
       final genislik = r * (0.35 - i * 0.08);
       c.drawLine(
         Offset(m.dx - genislik / 2, yaziY + i * r * 0.08),
         Offset(m.dx + genislik / 2, yaziY + i * r * 0.08),
         Paint()
-          ..color = textColor.withValues(alpha: 0.15 - i * 0.03)
+          ..color = textColor.withValues(alpha: 0.16 - i * 0.03)
           ..strokeWidth = 2
           ..strokeCap = StrokeCap.round,
       );
@@ -729,7 +696,6 @@ class _OnboardingCizici extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
     );
-    // İçine yıldız
     _minikYildizCiz(c, merkez, r * 0.4, renk);
   }
 
@@ -748,14 +714,6 @@ class _OnboardingCizici extends CustomPainter {
         ..color = renk
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
-    );
-    // Parlama
-    c.drawCircle(
-      m,
-      r * (0.4 + parlama * 0.15),
-      Paint()
-        ..color = renk.withValues(alpha: 0.15 + parlama * 0.1)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.4),
     );
   }
 
@@ -777,5 +735,11 @@ class _OnboardingCizici extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _OnboardingCizici old) => true;
+  bool shouldRepaint(covariant _OnboardingCizici old) {
+    return old.tip != tip ||
+        old.renk != renk ||
+        old.parlama != parlama ||
+        old.cardColor != cardColor ||
+        old.textColor != textColor;
+  }
 }

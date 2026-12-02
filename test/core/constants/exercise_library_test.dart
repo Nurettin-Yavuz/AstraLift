@@ -12,7 +12,14 @@ void main() {
         isHareketSecili: (_) => true,
       );
 
-      expect(results.any((e) => e['ad'] == 'Squat'), isTrue);
+      expect(
+        results.any((e) => (e['ad'] as String).contains('Squat')),
+        isTrue,
+      );
+      expect(
+        results.any((e) => e['ad'] == 'Squat (Back Squat)'),
+        isTrue,
+      );
       expect(results.every((e) => e.containsKey('kas')), isTrue);
     });
 

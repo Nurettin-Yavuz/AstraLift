@@ -1,19 +1,24 @@
 import 'dart:ui';
+
+import 'package:astralift/core/errors/result.dart';
+import 'package:astralift/core/models/user_profile.dart';
+import 'package:astralift/core/security/auth_guard.dart';
+import 'package:astralift/core/services/auth_service.dart';
+import 'package:astralift/core/services/database_service.dart';
+import 'package:astralift/core/services/rest_timer_manager.dart';
+import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/utils/app_logger.dart';
+import 'package:astralift/core/utils/screen_logger.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:astralift/core/theme/app_fonts.dart';
-import '../../core/services/auth_service.dart';
-import '../../core/security/auth_guard.dart';
-import '../../core/services/database_service.dart';
-import '../../core/models/user_profile.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/services/rest_timer_manager.dart';
-import '../../core/utils/app_logger.dart';
-import '../../core/utils/screen_logger.dart';
+
 import 'tabs/ana_sayfa_tab.dart';
 import 'tabs/hareketler_tab.dart';
-import 'tabs/siralama_tab.dart';
 import 'tabs/profil_tab.dart';
+import 'tabs/siralama_tab.dart';
 import 'widgets/egzersiz_log_modal.dart';
 
 class AnaEkran extends StatefulWidget {
@@ -23,89 +28,120 @@ class AnaEkran extends StatefulWidget {
   State<AnaEkran> createState() => _AnaEkranState();
 }
 
-class _AnaEkranState extends State<AnaEkran> with SingleTickerProviderStateMixin, ScreenLogger {
+class _AnaEkranState extends State<AnaEkran> with ScreenLogger {
   @override
   String get screenTag => 'AnaEkran';
 
   int _secilenIndex = 0;
-  late AnimationController _animController;
+  String? _uid;
+  Stream<UserProfile?>? _profileStream;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-    );
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-      ),
-    );
+    _initProfileStream();
   }
 
-  @override
-  void dispose() {
-    _animController.dispose();
-    super.dispose();
+  void _initProfileStream() {
+    final uid = AuthService().currentUser?.uid;
+    _uid = uid;
+    _profileStream =
+        uid != null ? DatabaseService().streamUserProfile(uid) : null;
   }
 
   void _sekmeDegistir(int index) {
     if (index == _secilenIndex) return;
     const tabAdlari = ['AnaSayfa', 'Hareketler', 'Siralama', 'Profil'];
     AppLogger.action('AnaEkran', 'Sekme değişti: ${tabAdlari[index]}');
+    HapticFeedback.selectionClick();
     setState(() => _secilenIndex = index);
-    _animController.forward(from: 0);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AuthGuard(
-      child: _buildHome(context),
+    final isDark = context.isDarkMode;
+    final overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: context.cardColor,
+      systemNavigationBarIconBrightness:
+          isDark ? Brightness.light : Brightness.dark,
+    );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: AuthGuard(
+        child: _buildHome(context),
+      ),
     );
   }
 
   Widget _buildHome(BuildContext context) {
-    final user = AuthService().currentUser!;
+    final uid = _uid ?? AuthService().currentUser?.uid;
+    if (uid == null) {
+      return Scaffold(
+        backgroundColor: context.scaffoldBackgroundColor,
+        body: AppEmptyState(
+          icon: Icons.lock_outline_rounded,
+          title: 'Oturum bulunamadı',
+          subtitle: 'Devam etmek için lütfen tekrar giriş yapın.',
+          actionLabel: 'Yenile',
+          onAction: () => setState(_initProfileStream),
+        ),
+      );
+    }
+
+    if (_profileStream == null || _uid != uid) {
+      _uid = uid;
+      _profileStream = DatabaseService().streamUserProfile(uid);
+    }
 
     return StreamBuilder<UserProfile?>(
-      stream: DatabaseService().streamUserProfile(user.uid),
+      stream: _profileStream,
       builder: (context, snapshot) {
-        final profile = snapshot.data;
+        final error = snapshot.error;
+        if (snapshot.hasError && !snapshot.hasData && error != null) {
+          final failure = AppFailure.fromException(error);
+          return Scaffold(
+            backgroundColor: context.scaffoldBackgroundColor,
+            body: AppErrorState(
+              title: 'Profil yüklenemedi',
+              message: failure.message,
+              onRetry: () {
+                setState(() {
+                  _profileStream = DatabaseService().streamUserProfile(uid);
+                });
+              },
+            ),
+          );
+        }
 
-        final sayfalar = [
-          AnaSayfaTab(profile: profile),
-          HareketlerTab(profile: profile),
-          SiralamaTab(profile: profile),
-          ProfilTab(profile: profile),
-        ];
+        final profile = snapshot.data;
 
         return Scaffold(
           backgroundColor: context.scaffoldBackgroundColor,
           extendBody: true,
           body: Stack(
             children: [
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 250),
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: child,
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey(_secilenIndex),
-                  child: sayfalar[_secilenIndex],
-                ),
+              IndexedStack(
+                index: _secilenIndex,
+                children: [
+                  AnaSayfaTab(profile: profile),
+                  HareketlerTab(profile: profile),
+                  SiralamaTab(profile: profile),
+                  ProfilTab(profile: profile),
+                ],
               ),
               Positioned(
-                bottom: 80 + MediaQuery.of(context).padding.bottom,
-                left: 16,
-                right: 16,
-                child: _buildFloatingRestTimer(context, user.uid),
+                bottom: 76 + MediaQuery.of(context).padding.bottom,
+                left: AppSpacing.lg,
+                right: AppSpacing.lg,
+                child: _buildFloatingRestTimer(context, uid),
               ),
             ],
           ),
-          bottomNavigationBar: _buildBottomNav(),
+          bottomNavigationBar: _buildBottomNav(context),
         );
       },
     );
@@ -120,7 +156,9 @@ class _AnaEkranState extends State<AnaEkran> with SingleTickerProviderStateMixin
 
         final mins = timer.remainingSeconds ~/ 60;
         final secs = timer.remainingSeconds % 60;
-        const themeColor = Color(0xFF26A69A);
+        final accentColor = timer.remainingSeconds <= 10
+            ? context.dangerColor
+            : context.successColor;
 
         return GestureDetector(
           onTap: () {
@@ -129,7 +167,9 @@ class _AnaEkranState extends State<AnaEkran> with SingleTickerProviderStateMixin
               isScrollControlled: true,
               backgroundColor: Colors.transparent,
               builder: (ctx) => Padding(
-                padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
+                ),
                 child: EgzersizLogModal(
                   hareketAdi: timer.exerciseName,
                   kasGrubu: timer.kasGrubu,
@@ -138,93 +178,93 @@ class _AnaEkranState extends State<AnaEkran> with SingleTickerProviderStateMixin
               ),
             );
           },
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: themeColor.withValues(alpha: 0.3),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: themeColor.withValues(alpha: 0.1),
-                  blurRadius: 12,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(
-                  color: Colors.black.withValues(alpha: 0.65),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: themeColor.withValues(alpha: 0.15),
-                        ),
-                        child: const Icon(
-                          Icons.timer_rounded,
-                          color: themeColor,
-                          size: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'DİNLENME SÜRESİ',
-                              style: AppFonts.nunito(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                color: themeColor,
-                                letterSpacing: 1,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              timer.exerciseName.toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFonts.barlowCondensed(
-                                fontSize: 16,
-                                color: Colors.white,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        '$mins:${secs.toString().padLeft(2, '0')}',
-                        style: AppFonts.barlowCondensed(
-                          fontSize: 22,
-                          color: timer.remainingSeconds <= 10
-                              ? Colors.redAccent
-                              : themeColor,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      GestureDetector(
-                        onTap: () => timer.stopTimer(),
-                        child: const Icon(
-                          Icons.close_rounded,
-                          color: Colors.white38,
-                          size: 18,
-                        ),
-                      ),
-                    ],
+          child: ClipRRect(
+            borderRadius: AppRadius.lgBorder,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: context.cardColor.withValues(
+                    alpha: context.isDarkMode ? 0.88 : 0.94,
                   ),
+                  borderRadius: AppRadius.lgBorder,
+                  border: Border.all(
+                    color: accentColor.withValues(alpha: 0.4),
+                    width: AppColors.hairlineBorderWidth,
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.md,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: accentColor.withValues(alpha: 0.14),
+                      ),
+                      child: Icon(
+                        Icons.timer_rounded,
+                        color: accentColor,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'DİNLENME SÜRESİ',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.nunito(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: accentColor,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            timer.exerciseName.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.barlowCondensed(
+                              fontSize: 16,
+                              color: context.textColor,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Text(
+                      '$mins:${secs.toString().padLeft(2, '0')}',
+                      style: AppFonts.barlowCondensed(
+                        fontSize: 22,
+                        color: accentColor,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    InkWell(
+                      onTap: () => timer.stopTimer(),
+                      borderRadius: AppRadius.smBorder,
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.xs),
+                        child: Icon(
+                          Icons.close_rounded,
+                          color: context.mutedTextColor,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -234,8 +274,14 @@ class _AnaEkranState extends State<AnaEkran> with SingleTickerProviderStateMixin
     );
   }
 
-  Widget _buildBottomNav() {
+  Widget _buildBottomNav(BuildContext context) {
     const sekmeIkonlar = [
+      Icons.home_outlined,
+      Icons.fitness_center_outlined,
+      Icons.leaderboard_outlined,
+      Icons.person_outline_rounded,
+    ];
+    const sekmeAktifIkonlar = [
       Icons.home_rounded,
       Icons.fitness_center_rounded,
       Icons.leaderboard_rounded,
@@ -248,70 +294,66 @@ class _AnaEkranState extends State<AnaEkran> with SingleTickerProviderStateMixin
         color: context.cardColor,
         border: Border(
           top: BorderSide(
-            color: context.textColor10,
-            width: 1,
+            color: context.surfaceBorderColor,
+            width: AppColors.hairlineBorderWidth,
           ),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: context.isDarkMode ? 0.6 : 0.08),
-            blurRadius: 24,
-            offset: const Offset(0, -4),
-          ),
-        ],
       ),
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).padding.bottom,
-        ),
-        child: Row(
-          children: List.generate(4, (i) {
-            final secili = _secilenIndex == i;
-            return Expanded(
-              child: GestureDetector(
-                onTap: () => _sekmeDegistir(i),
-                behavior: HitTestBehavior.opaque,
-                child: SizedBox(
-                  height: 60,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 62,
+          child: Row(
+            children: List.generate(4, (i) {
+              final secili = _secilenIndex == i;
+              final activeColor = context.primaryColor;
+              final inactiveColor = context.mutedTextColor;
+
+              return Expanded(
+                child: InkWell(
+                  onTap: () => _sekmeDegistir(i),
+                  splashColor: activeColor.withValues(alpha: 0.08),
+                  highlightColor: Colors.transparent,
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        duration: AppDurations.fast,
+                        curve: AppDurations.standardCurve,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.xs,
+                        ),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: AppRadius.pillBorder,
                           color: secili
-                              ? context.secondaryColor.withValues(alpha: 0.15)
+                              ? activeColor.withValues(alpha: 0.12)
                               : Colors.transparent,
                         ),
                         child: Icon(
-                          sekmeIkonlar[i],
-                          size: 20,
-                          color: secili
-                              ? context.secondaryColor
-                              : context.textColor30,
+                          secili ? sekmeAktifIkonlar[i] : sekmeIkonlar[i],
+                          size: 21,
+                          color: secili ? activeColor : inactiveColor,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         sekmeYazilar[i],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppFonts.nunito(
-                          fontSize: 9,
-                          fontWeight: secili ? FontWeight.w700 : FontWeight.w400,
-                          color: secili
-                              ? context.secondaryColor
-                              : context.textColor30,
-                          letterSpacing: 0.2,
+                          fontSize: 10,
+                          fontWeight: secili ? FontWeight.w700 : FontWeight.w500,
+                          color: secili ? context.textColor : inactiveColor,
+                          letterSpacing: 0.1,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
     );

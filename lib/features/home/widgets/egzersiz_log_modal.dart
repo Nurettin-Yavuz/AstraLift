@@ -1,14 +1,17 @@
+import 'package:astralift/core/errors/result.dart';
+import 'package:astralift/core/models/exercise_log.dart';
+import 'package:astralift/core/security/input_validator.dart';
+import 'package:astralift/core/services/database_service.dart';
+import 'package:astralift/core/services/rest_timer_manager.dart';
+import 'package:astralift/core/theme/app_fonts.dart';
+import 'package:astralift/core/theme/app_theme.dart';
+import 'package:astralift/core/theme/app_tokens.dart';
+import 'package:astralift/core/utils/app_logger.dart';
+import 'package:astralift/core/utils/screen_logger.dart';
+import 'package:astralift/core/widgets/app_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:astralift/core/theme/app_fonts.dart';
 
-
-import '../../../core/models/exercise_log.dart';
-import '../../../core/security/input_validator.dart';
-import '../../../core/services/database_service.dart';
-import '../../../core/services/rest_timer_manager.dart';
-import '../../../core/utils/app_logger.dart';
-import '../../../core/utils/screen_logger.dart';
 import 'exercise_icon.dart';
 import 'pr_kutlama_diyalogu.dart';
 
@@ -35,25 +38,40 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
   final List<Map<String, TextEditingController>> _setControllers = [];
   final List<bool> _setCompleted = [];
   final DatabaseService _dbService = DatabaseService();
+  late final Stream<ExerciseLog?> _lastLogStream;
   bool _isLoading = false;
 
-  // ── Rest Timer ──
-  int _selectedRestDuration = 90; // seconds
+  int _selectedRestDuration = 90;
 
   @override
   void initState() {
     super.initState();
+    _lastLogStream =
+        _dbService.streamLastExerciseLog(widget.uid, widget.hareketAdi);
     _loadTodayLog();
   }
 
+  void _disposeControllers() {
+    for (final ctrMap in _setControllers) {
+      ctrMap['kilo']?.dispose();
+      ctrMap['tekrar']?.dispose();
+    }
+    _setControllers.clear();
+    _setCompleted.clear();
+  }
+
   Future<void> _loadTodayLog() async {
-    AppLogger.action('EgzersizLog', 'Bugünkü log yükleniyor: ${widget.hareketAdi}');
+    AppLogger.action(
+      'EgzersizLog',
+      'Bugünkü log yükleniyor: ${widget.hareketAdi}',
+    );
     setState(() => _isLoading = true);
     try {
-      final log = await _dbService.getTodayExerciseLog(widget.uid, widget.hareketAdi);
-      _setControllers.clear();
-      _setCompleted.clear();
-      if (log != null) {
+      final log =
+          await _dbService.getTodayExerciseLog(widget.uid, widget.hareketAdi);
+      if (!mounted) return;
+      _disposeControllers();
+      if (log != null && log.setler.isNotEmpty) {
         for (final s in log.setler) {
           _ekleSet(
             defKilo: s.kilo > 0
@@ -70,6 +88,14 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
       }
     } catch (e, st) {
       AppLogger.error('EgzersizLog', 'Log yükleme hatası', e, st);
+      if (!mounted) return;
+      final failure = AppFailure.fromException(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(failure.message),
+          backgroundColor: context.dangerColor,
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -77,8 +103,11 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
     }
   }
 
-
-  void _ekleSet({required String defKilo, required String defTekrar, bool isCompleted = false}) {
+  void _ekleSet({
+    required String defKilo,
+    required String defTekrar,
+    bool isCompleted = false,
+  }) {
     _setControllers.add({
       'kilo': TextEditingController(text: defKilo),
       'tekrar': TextEditingController(text: defTekrar),
@@ -88,10 +117,7 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
 
   @override
   void dispose() {
-    for (final ctrMap in _setControllers) {
-      ctrMap['kilo']?.dispose();
-      ctrMap['tekrar']?.dispose();
-    }
+    _disposeControllers();
     super.dispose();
   }
 
@@ -109,7 +135,8 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
         _selectedRestDuration,
       );
     } else {
-      if (RestTimerManager().isActive && RestTimerManager().exerciseName == widget.hareketAdi) {
+      if (RestTimerManager().isActive &&
+          RestTimerManager().exerciseName == widget.hareketAdi) {
         RestTimerManager().stopTimer();
       }
     }
@@ -131,89 +158,96 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
       final tekrar = InputValidator.clampReps(rawTekrar);
       if (kilo > maxKiloThisSession) maxKiloThisSession = kilo;
 
-      setler.add(WorkoutSet(
-        setNo: setler.length + 1,
-        kilo: kilo,
-        tekrar: tekrar,
-      ));
+      setler.add(
+        WorkoutSet(
+          setNo: setler.length + 1,
+          kilo: kilo,
+          tekrar: tekrar,
+        ),
+      );
     }
 
     if (setler.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('En az bir geçerli set girin.'),
-          backgroundColor: Colors.redAccent,
+        SnackBar(
+          content: const Text('En az bir geçerli set girin.'),
+          backgroundColor: context.dangerColor,
         ),
       );
       return;
     }
 
-    AppLogger.action('EgzersizLog', 'Kaydediliyor: ${widget.hareketAdi} (${setler.length} set)');
+    AppLogger.action(
+      'EgzersizLog',
+      'Kaydediliyor: ${widget.hareketAdi} (${setler.length} set)',
+    );
     setState(() => _isLoading = true);
     try {
-      // ── Gerçekçi Ağırlık Kontrolü ──
       final validationError = await _dbService.validateRealisticWeights(
         widget.uid,
         widget.hareketAdi,
         setler,
       );
-      if (validationError != null && mounted) {
+      if (!mounted) return;
+      if (validationError != null) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(validationError),
-            backgroundColor: Colors.redAccent,
+            backgroundColor: context.dangerColor,
             duration: const Duration(seconds: 4),
           ),
         );
         return;
       }
 
-      // Check for PR before saving
       final prKilo = await _dbService.checkForPR(
         widget.uid,
         widget.hareketAdi,
         maxKiloThisSession,
       );
+      if (!mounted) return;
 
       await _dbService.saveExerciseLog(widget.uid, widget.hareketAdi, setler);
+      if (!mounted) return;
 
-      if (mounted) {
-        Navigator.pop(context);
+      final navigator = Navigator.of(context);
+      final messenger = ScaffoldMessenger.of(context);
+      final successColor = context.successColor;
+      final rootContext = navigator.context;
 
-        if (prKilo != null) {
-          // Show PR celebration dialog — use a post-frame callback
-          // to avoid using BuildContext across async gap
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) {
-              showDialog(
-                context: context,
-                builder: (ctx) => PrKutlamaDiyalogu(
-                  hareketAdi: widget.hareketAdi,
-                  prKilo: prKilo,
-                ),
-              );
-            }
-          });
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('${widget.hareketAdi} başarıyla kaydedildi!'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
-      }
-    } catch (e, st) {
-      AppLogger.error('EgzersizLog', 'Kaydetme hatası', e, st);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      navigator.pop();
+
+      if (prKilo != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (rootContext.mounted) {
+            showDialog(
+              context: rootContext,
+              builder: (ctx) => PrKutlamaDiyalogu(
+                hareketAdi: widget.hareketAdi,
+                prKilo: prKilo,
+              ),
+            );
+          }
+        });
+      } else {
+        messenger.showSnackBar(
           SnackBar(
-            content: Text('Hata oluştu: $e'),
-            backgroundColor: Colors.redAccent,
+            content: Text('${widget.hareketAdi} başarıyla kaydedildi.'),
+            backgroundColor: successColor,
           ),
         );
       }
+    } catch (e, st) {
+      AppLogger.error('EgzersizLog', 'Kaydetme hatası', e, st);
+      if (!mounted) return;
+      final failure = AppFailure.fromException(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(failure.message),
+          backgroundColor: context.dangerColor,
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -223,11 +257,26 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
 
   @override
   Widget build(BuildContext context) {
+    final successColor = context.successColor;
+
     return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: const BoxDecoration(
-        color: Color(0xFF111111),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.md,
+        AppSpacing.xl,
+        MediaQuery.of(context).padding.bottom + AppSpacing.xl,
+      ),
+      decoration: BoxDecoration(
+        color: context.cardColor,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xxl),
+        ),
+        border: Border(
+          top: BorderSide(
+            color: context.surfaceBorderColor,
+            width: AppColors.hairlineBorderWidth,
+          ),
+        ),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -236,161 +285,193 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
           children: [
             Center(
               child: Container(
-                width: 40,
+                width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                  color: Colors.white24,
+                  borderRadius: AppRadius.pillBorder,
+                  color: context.mutedTextColor.withValues(alpha: 0.35),
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lg),
             Row(
               children: [
                 ExerciseIcon(kasGrubu: widget.kasGrubu, size: 42),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
-                  child: Text(
-                    widget.hareketAdi.toUpperCase(),
-                    style: AppFonts.barlowCondensed(
-                      fontSize: 26,
-                      color: Colors.white,
-                      letterSpacing: 2,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.hareketAdi.toUpperCase(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.barlowCondensed(
+                          fontSize: 24,
+                          color: context.textColor,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                      Text(
+                        widget.kasGrubu,
+                        style: AppFonts.nunito(
+                          fontSize: 12,
+                          color: context.mutedTextColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-
-            // Son Antrenman Verisi
+            const SizedBox(height: AppSpacing.lg),
             StreamBuilder<ExerciseLog?>(
-              stream: _dbService.streamLastExerciseLog(widget.uid, widget.hareketAdi),
+              stream: _lastLogStream,
               builder: (context, snapshot) {
-                if (snapshot.hasData && snapshot.data != null) {
-                  final lastLog = snapshot.data!;
-                  final dateStr =
-                      "${lastLog.tarih.day.toString().padLeft(2, '0')}.${lastLog.tarih.month.toString().padLeft(2, '0')}.${lastLog.tarih.year}";
-                  final setDetailList = lastLog.setler
-                      .map((s) => "S${s.setNo}: ${s.kilo.toString().replaceAll(RegExp(r'\.0$'), '')}kg x ${s.tekrar}")
-                      .join(' | ');
+                final lastLog = snapshot.data;
+                if (lastLog == null) return const SizedBox.shrink();
 
-                  return Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 20),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      color: const Color(0xFF42A5F5).withValues(alpha: 0.05),
-                      border: Border.all(color: const Color(0xFF42A5F5).withValues(alpha: 0.15)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.history_rounded, color: Color(0xFF42A5F5), size: 14),
-                            const SizedBox(width: 6),
-                            Text(
-                              'SON ANTRENMANIN ($dateStr)',
+                final dateStr =
+                    "${lastLog.tarih.day.toString().padLeft(2, '0')}.${lastLog.tarih.month.toString().padLeft(2, '0')}.${lastLog.tarih.year}";
+                final setDetailList = lastLog.setler
+                    .map(
+                      (s) =>
+                          "S${s.setNo}: ${s.kilo.toString().replaceAll(RegExp(r'\.0$'), '')}kg x ${s.tekrar}",
+                    )
+                    .join(' · ');
+
+                return AppCard(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
+                  ),
+                  backgroundColor:
+                      context.secondaryColor.withValues(alpha: 0.07),
+                  borderColor: context.secondaryColor.withValues(alpha: 0.25),
+                  radius: AppRadius.md,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.history_rounded,
+                            color: context.secondaryColor,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'SON ANTRENMAN ($dateStr)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppFonts.nunito(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: const Color(0xFF42A5F5),
+                                color: context.secondaryColor,
                                 letterSpacing: 0.5,
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          setDetailList,
-                          style: AppFonts.nunito(
-                            fontSize: 12,
-                            color: Colors.white70,
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        setDetailList,
+                        style: AppFonts.nunito(
+                          fontSize: 12,
+                          color: context.textColor70,
                         ),
-                      ],
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
+                      ),
+                    ],
+                  ),
+                );
               },
             ),
-
             if (_isLoading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: CircularProgressIndicator(color: Color(0xFFAB47BC)),
-                ),
+              const AppLoadingView(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
               )
             else
               Column(
                 children: [
-                  // Set tablosu başlıkları
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                      vertical: AppSpacing.sm,
+                    ),
                     child: Row(
                       children: [
                         SizedBox(
-                          width: 40,
+                          width: 32,
                           child: Text(
                             'SET',
                             style: AppFonts.nunito(
-                                fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white38),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: context.mutedTextColor,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: AppSpacing.sm + 2),
                         Expanded(
                           child: Text(
                             'KİLO (KG)',
                             style: AppFonts.nunito(
-                                fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white38),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: context.mutedTextColor,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: AppSpacing.sm + 2),
                         Expanded(
                           child: Text(
                             'TEKRAR',
                             style: AppFonts.nunito(
-                                fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white38),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: context.mutedTextColor,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ),
-                        const SizedBox(width: 40),
+                        const SizedBox(width: 68),
                       ],
                     ),
                   ),
-                  const Divider(color: Colors.white12, height: 1),
-                  const SizedBox(height: 8),
-
-                  // Set Listesi
+                  Divider(color: context.dividerColor, height: 1),
+                  const SizedBox(height: AppSpacing.sm),
                   ...List.generate(_setControllers.length, (index) {
-                    final kiloCtr = _setControllers[index]['kilo']!;
-                    final tekrarCtr = _setControllers[index]['tekrar']!;
+                    final kiloCtr = _setControllers[index]['kilo'];
+                    final tekrarCtr = _setControllers[index]['tekrar'];
+                    if (kiloCtr == null || tekrarCtr == null) {
+                      return const SizedBox.shrink();
+                    }
+                    final completed = _setCompleted[index];
+                    final rowAccent =
+                        completed ? successColor : context.primaryColor;
+
                     return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding: const EdgeInsets.symmetric(vertical: 5),
                       child: Row(
                         children: [
-                          // Set No
                           SizedBox(
                             width: 32,
                             child: Center(
                               child: Container(
-                                width: 24,
-                                height: 24,
+                                width: 26,
+                                height: 26,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: _setCompleted[index]
-                                      ? const Color(0xFF26A69A).withValues(alpha: 0.15)
-                                      : const Color(0xFFAB47BC).withValues(alpha: 0.15),
+                                  color: rowAccent.withValues(alpha: 0.14),
                                   border: Border.all(
-                                    color: _setCompleted[index]
-                                        ? const Color(0xFF26A69A).withValues(alpha: 0.4)
-                                        : const Color(0xFFAB47BC).withValues(alpha: 0.4),
+                                    color: rowAccent.withValues(alpha: 0.4),
+                                    width: AppColors.hairlineBorderWidth,
                                   ),
                                 ),
                                 child: Center(
@@ -398,105 +479,55 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
                                     '${index + 1}',
                                     style: AppFonts.barlowCondensed(
                                       fontSize: 13,
-                                      color: _setCompleted[index]
-                                          ? const Color(0xFF26A69A)
-                                          : const Color(0xFFAB47BC),
+                                      color: rowAccent,
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          // Kilo
+                          const SizedBox(width: AppSpacing.sm + 2),
                           Expanded(
-                            child: Container(
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: _setCompleted[index]
-                                    ? const Color(0xFF26A69A).withValues(alpha: 0.05)
-                                    : Colors.white.withValues(alpha: 0.03),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: _setCompleted[index]
-                                      ? const Color(0xFF26A69A).withValues(alpha: 0.3)
-                                      : Colors.white.withValues(alpha: 0.06),
-                                ),
-                              ),
-                              child: TextField(
-                                controller: kiloCtr,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                                ],
-                                textAlign: TextAlign.center,
-                                style: AppFonts.barlowCondensed(fontSize: 18, color: Colors.white),
-                                decoration: const InputDecoration(
-                                  border: InputBorder.none,
-                                  hintText: '0',
-                                  hintStyle: TextStyle(color: Colors.white24),
-                                ),
-                              ),
+                            child: _buildNumericInput(
+                              controller: kiloCtr,
+                              completed: completed,
+                              decimal: true,
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          // Tekrar
+                          const SizedBox(width: AppSpacing.sm + 2),
                           Expanded(
-                            child: Container(
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: _setCompleted[index]
-                                    ? const Color(0xFF26A69A).withValues(alpha: 0.05)
-                                    : Colors.white.withValues(alpha: 0.03),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: _setCompleted[index]
-                                      ? const Color(0xFF26A69A).withValues(alpha: 0.3)
-                                      : Colors.white.withValues(alpha: 0.06),
-                                ),
-                              ),
-                              child: TextField(
-                                controller: tekrarCtr,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                textAlign: TextAlign.center,
-                                style: AppFonts.barlowCondensed(fontSize: 18, color: Colors.white),
-                                decoration: const InputDecoration(
-                                  border: InputBorder.none,
-                                  hintText: '0',
-                                  hintStyle: TextStyle(color: Colors.white24),
-                                ),
-                              ),
+                            child: _buildNumericInput(
+                              controller: tekrarCtr,
+                              completed: completed,
+                              decimal: false,
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          // Check Butonu
+                          const SizedBox(width: AppSpacing.sm),
                           SizedBox(
-                            width: 36,
+                            width: 34,
                             child: IconButton(
                               padding: EdgeInsets.zero,
                               icon: Icon(
-                                _setCompleted[index]
+                                completed
                                     ? Icons.check_circle_rounded
                                     : Icons.check_circle_outline_rounded,
-                                color: _setCompleted[index]
-                                    ? const Color(0xFF26A69A)
-                                    : Colors.white30,
-                                size: 24,
+                                color: completed
+                                    ? successColor
+                                    : context.mutedTextColor,
+                                size: 22,
                               ),
                               onPressed: () => _toggleSetCompletion(index),
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          // Sil
                           SizedBox(
                             width: 28,
                             child: IconButton(
                               padding: EdgeInsets.zero,
-                              icon: const Icon(Icons.remove_circle_outline_rounded,
-                                  color: Colors.redAccent, size: 20),
+                              icon: Icon(
+                                Icons.remove_circle_outline_rounded,
+                                color: context.dangerColor,
+                                size: 20,
+                              ),
                               onPressed: () {
                                 if (_setControllers.length > 1) {
                                   setState(() {
@@ -507,9 +538,11 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
                                   });
                                 } else {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('En az 1 set bulunmalıdır.'),
-                                      backgroundColor: Colors.redAccent,
+                                    SnackBar(
+                                      content: const Text(
+                                        'En az 1 set bulunmalıdır.',
+                                      ),
+                                      backgroundColor: context.dangerColor,
                                     ),
                                   );
                                 }
@@ -520,76 +553,54 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
                       ),
                     );
                   }),
-                  const SizedBox(height: 16),
-
-                  // ── DİNLENME SAYACI ──
+                  const SizedBox(height: AppSpacing.lg),
                   ListenableBuilder(
                     listenable: RestTimerManager(),
                     builder: (context, child) {
                       final timer = RestTimerManager();
-                      final isThisExerciseTimer = timer.isActive && timer.exerciseName == widget.hareketAdi;
+                      final isThisExerciseTimer = timer.isActive &&
+                          timer.exerciseName == widget.hareketAdi;
                       return Column(
                         children: [
                           _buildRestTimerButtons(),
                           if (isThisExerciseTimer) ...[
-                            const SizedBox(height: 16),
+                            const SizedBox(height: AppSpacing.lg),
                             _buildRestTimer(timer),
                           ],
                         ],
                       );
                     },
                   ),
-
-                  const SizedBox(height: 16),
-
-                  // Set Ekle ve Kaydet Butonları
+                  const SizedBox(height: AppSpacing.xl),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          setState(() {
-                            _ekleSet(defKilo: '', defTekrar: '', isCompleted: false);
-                          });
-                        },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFAB47BC),
-                          side: const BorderSide(color: Color(0xFFAB47BC), width: 1.5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        ),
-                        icon: const Icon(Icons.add_rounded, size: 16),
-                        label: Text(
-                          'SET EKLE',
-                          style: AppFonts.barlowCondensed(fontSize: 14, letterSpacing: 1),
+                      Expanded(
+                        child: AppButton(
+                          label: 'Set Ekle',
+                          icon: Icons.add_rounded,
+                          variant: AppButtonVariant.secondary,
+                          isFullWidth: true,
+                          onPressed: () {
+                            setState(() {
+                              _ekleSet(
+                                defKilo: '',
+                                defTekrar: '',
+                                isCompleted: false,
+                              );
+                            });
+                          },
                         ),
                       ),
-                      ElevatedButton(
-                        onPressed: _isLoading ? null : _kaydet,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF42A5F5),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: AppButton(
+                          label: 'Kaydet',
+                          icon: Icons.check_rounded,
+                          variant: AppButtonVariant.primary,
+                          isFullWidth: true,
+                          isLoading: _isLoading,
+                          onPressed: _isLoading ? null : _kaydet,
                         ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Text(
-                                'KAYDET',
-                                style: AppFonts.barlowCondensed(
-                                  fontSize: 16,
-                                  color: Colors.white,
-                                  letterSpacing: 2,
-                                ),
-                              ),
                       ),
                     ],
                   ),
@@ -601,115 +612,185 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
     );
   }
 
+  Widget _buildNumericInput({
+    required TextEditingController controller,
+    required bool completed,
+    required bool decimal,
+  }) {
+    final successColor = context.successColor;
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(
+        color: completed
+            ? successColor.withValues(alpha: 0.08)
+            : context.surfaceElevatedColor,
+        borderRadius: AppRadius.mdBorder,
+        border: Border.all(
+          color: completed
+              ? successColor.withValues(alpha: 0.4)
+              : context.surfaceBorderColor,
+          width: AppColors.hairlineBorderWidth,
+        ),
+      ),
+      child: TextField(
+        controller: controller,
+        keyboardType: decimal
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : TextInputType.number,
+        inputFormatters: [
+          decimal
+              ? FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))
+              : FilteringTextInputFormatter.digitsOnly,
+        ],
+        textAlign: TextAlign.center,
+        style: AppFonts.barlowCondensed(
+          fontSize: 18,
+          color: context.textColor,
+        ),
+        decoration: InputDecoration(
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          filled: false,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          hintText: '0',
+          hintStyle: TextStyle(color: context.mutedTextColor),
+        ),
+      ),
+    );
+  }
+
   String _formatDuration(int sn) {
     if (sn == 90) return '1.5dk';
     if (sn >= 60) {
       final mins = sn ~/ 60;
       final secs = sn % 60;
       final secsStr = secs > 0 ? '${secs}sn' : '';
-      return '$mins' 'dk$secsStr';
+      return '${mins}dk$secsStr';
     }
     return '${sn}sn';
   }
 
   Widget _buildRestTimerButtons() {
+    final successColor = context.successColor;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const Icon(Icons.timer_outlined, color: Colors.white30, size: 14),
+            Icon(
+              Icons.timer_outlined,
+              color: context.mutedTextColor,
+              size: 14,
+            ),
             const SizedBox(width: 6),
             Text(
-              'DİNLENME SÜRESİ SEÇİN',
+              'DİNLENME SÜRESİ',
               style: AppFonts.nunito(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: Colors.white30,
-                letterSpacing: 1.5,
+                color: context.mutedTextColor,
+                letterSpacing: 1.2,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
-            ...[30, 60, 90, 120, 180].map((sn) {
-              final isSelected = _selectedRestDuration == sn;
-              return GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _selectedRestDuration = sn;
-                  });
-                  if (RestTimerManager().isActive && RestTimerManager().exerciseName == widget.hareketAdi) {
-                    RestTimerManager().startTimer(widget.hareketAdi, widget.kasGrubu, sn);
-                  }
-                },
-                child: Container(
-                  margin: const EdgeInsets.only(right: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    color: isSelected
-                        ? const Color(0xFF26A69A).withValues(alpha: 0.15)
-                        : Colors.white.withValues(alpha: 0.04),
-                    border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFF26A69A)
-                          : Colors.white.withValues(alpha: 0.1),
-                    ),
-                  ),
-                  child: Text(
-                    _formatDuration(sn),
-                    style: AppFonts.nunito(
-                      fontSize: 11,
-                      color: isSelected ? const Color(0xFF26A69A) : Colors.white54,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              );
-            }),
-            
-            const Spacer(),
-            
-            // MANUAL START BUTTON
-            GestureDetector(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                RestTimerManager().startTimer(
-                  widget.hareketAdi,
-                  widget.kasGrubu,
-                  _selectedRestDuration,
-                );
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: const Color(0xFF26A69A),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF26A69A).withValues(alpha: 0.3),
-                      blurRadius: 8,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 14),
-                    const SizedBox(width: 3),
-                    Text(
-                      'BAŞLAT',
-                      style: AppFonts.barlowCondensed(
-                        fontSize: 12,
-                        color: Colors.white,
-                        letterSpacing: 0.5,
+                  children: [30, 60, 90, 120, 180].map((sn) {
+                    final isSelected = _selectedRestDuration == sn;
+                    return GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _selectedRestDuration = sn);
+                        if (RestTimerManager().isActive &&
+                            RestTimerManager().exerciseName ==
+                                widget.hareketAdi) {
+                          RestTimerManager().startTimer(
+                            widget.hareketAdi,
+                            widget.kasGrubu,
+                            sn,
+                          );
+                        }
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: AppSpacing.sm,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: AppRadius.smBorder,
+                          color: isSelected
+                              ? successColor.withValues(alpha: 0.14)
+                              : context.surfaceElevatedColor,
+                          border: Border.all(
+                            color: isSelected
+                                ? successColor
+                                : context.surfaceBorderColor,
+                            width: AppColors.hairlineBorderWidth,
+                          ),
+                        ),
+                        child: Text(
+                          _formatDuration(sn),
+                          style: AppFonts.nunito(
+                            fontSize: 11,
+                            color: isSelected
+                                ? successColor
+                                : context.mutedTextColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Material(
+              color: successColor,
+              borderRadius: AppRadius.smBorder,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  RestTimerManager().startTimer(
+                    widget.hareketAdi,
+                    widget.kasGrubu,
+                    _selectedRestDuration,
+                  );
+                },
+                borderRadius: AppRadius.smBorder,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        'BAŞLAT',
+                        style: AppFonts.barlowCondensed(
+                          fontSize: 12,
+                          color: Colors.white,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -720,16 +801,18 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
   }
 
   Widget _buildRestTimer(RestTimerManager timer) {
-    final progress = timer.remainingSeconds / timer.totalSeconds;
+    final progress =
+        timer.totalSeconds > 0 ? timer.remainingSeconds / timer.totalSeconds : 0.0;
     final mins = timer.remainingSeconds ~/ 60;
     final secs = timer.remainingSeconds % 60;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: const Color(0xFF26A69A).withValues(alpha: 0.08),
-        border: Border.all(color: const Color(0xFF26A69A).withValues(alpha: 0.3)),
-      ),
+    final accentColor = timer.remainingSeconds <= 10
+        ? context.dangerColor
+        : context.successColor;
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      backgroundColor: accentColor.withValues(alpha: 0.08),
+      borderColor: accentColor.withValues(alpha: 0.35),
       child: Column(
         children: [
           Row(
@@ -737,55 +820,61 @@ class EgzersizLogModalState extends State<EgzersizLogModal> with ScreenLogger {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.timer_rounded, color: Color(0xFF26A69A), size: 16),
+                  Icon(Icons.timer_rounded, color: accentColor, size: 16),
                   const SizedBox(width: 6),
                   Text(
                     'DİNLENME SAYACI',
                     style: AppFonts.nunito(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: const Color(0xFF26A69A),
-                      letterSpacing: 1.5,
+                      color: accentColor,
+                      letterSpacing: 1.2,
                     ),
                   ),
                 ],
               ),
-              GestureDetector(
+              InkWell(
                 onTap: () => timer.stopTimer(),
-                child: const Icon(Icons.close_rounded, color: Colors.white30, size: 18),
+                borderRadius: AppRadius.smBorder,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  child: Icon(
+                    Icons.close_rounded,
+                    color: context.mutedTextColor,
+                    size: 18,
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           Text(
             '$mins:${secs.toString().padLeft(2, '0')}',
             style: AppFonts.barlowCondensed(
-              fontSize: 48,
-              color: timer.remainingSeconds <= 10
-                  ? Colors.redAccent
-                  : const Color(0xFF26A69A),
+              fontSize: 44,
+              color: accentColor,
               letterSpacing: 2,
               height: 1,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: AppRadius.pillBorder,
             child: LinearProgressIndicator(
-              value: progress,
-              backgroundColor: Colors.white10,
-              color: timer.remainingSeconds <= 10
-                  ? Colors.redAccent
-                  : const Color(0xFF26A69A),
+              value: progress.clamp(0.0, 1.0),
+              backgroundColor: context.surfaceElevatedColor,
+              color: accentColor,
               minHeight: 6,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.sm),
           Text(
-            timer.remainingSeconds > 0 ? 'Hazir oldugunuzda bir sonraki sete baslayin' : 'Dinlenme tamamlandi.',
+            timer.remainingSeconds > 0
+                ? 'Hazır olduğunuzda bir sonraki sete başlayın'
+                : 'Dinlenme tamamlandı.',
             style: AppFonts.nunito(
               fontSize: 11,
-              color: Colors.white38,
+              color: context.mutedTextColor,
             ),
           ),
         ],

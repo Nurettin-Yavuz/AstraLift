@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/app_logger.dart';
 
 /// Manages theme state (Light, Dark, System) and persists user's selection.
 class ThemeManager extends ChangeNotifier {
@@ -16,7 +17,8 @@ class ThemeManager extends ChangeNotifier {
       final modeStr = prefs.getString('theme_mode') ?? 'dark';
       _themeMode = _parseThemeMode(modeStr);
       notifyListeners();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.warn('ThemeManager', 'Tema tercihi okunamadı, karanlık tema kullanılıyor', e);
       // Fallback to default dark mode if storage fails
       _themeMode = ThemeMode.dark;
     }
@@ -31,7 +33,9 @@ class ThemeManager extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('theme_mode', mode.name);
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.warn('ThemeManager', 'Tema tercihi kaydedilemedi', e);
+    }
   }
 
   /// Helper to convert a string name to [ThemeMode].
